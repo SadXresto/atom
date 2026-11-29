@@ -1,0 +1,34 @@
+name: Lint
+
+# Fast feedback for contributors: formatting and lints never need a GUI
+# toolchain or a bundling step, so this runs in a couple of minutes on a plain
+# Ubuntu image while the installer builds take six.
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: fmt + clippy
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: swatinem/rust-cache@v2
+
+      # Cheapest check first, so a formatting slip fails in seconds instead of
+      # after a full compile.
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      # The workspace excludes apps/desktop (it needs webkit2gtk and friends),
+      # so this covers the same crates the desktop build compiles.
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
