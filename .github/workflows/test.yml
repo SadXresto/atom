@@ -1,0 +1,28 @@
+name: Tests
+
+# The stub-based integration tests spawn real child processes (llama-quantize
+# and llama-server stand-ins), which is exactly where the job orchestration,
+# streaming and cancellation bugs show up. They need no llama.cpp build and no
+# model download, so they run on a plain Linux image.
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: cargo test
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+
+      # The stubs are compiled by atom-teststubs as part of this build, so the
+      # suite needs no extra setup steps.
+      - name: Run the workspace test suite
+        run: cargo test --workspace
