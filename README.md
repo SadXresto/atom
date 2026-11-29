@@ -163,7 +163,9 @@ training run.
 | 11 | Benchmarks | import a device JSON report or read serial `bench` output; fabricated/zero numbers are rejected |
 
 Architectures that need PyTorch (transformers) are listed but disabled with the
-exact requirement. Firmware build, flashing and teacher-model distillation report
+exact requirement. How the trainer is built and how fast it runs — with a
+measured run you can reproduce in one command — is in
+[docs/TRAINING.md](docs/TRAINING.md). Firmware build, flashing and teacher-model distillation report
 an unavailable state when PlatformIO, a serial port or a loaded `llama-server`
 teacher are missing — they never simulate success.
 
