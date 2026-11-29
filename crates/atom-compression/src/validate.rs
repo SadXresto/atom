@@ -99,7 +99,10 @@ pub fn validate_output(
         severity: "required".into(),
         detail: format!("{tensor_count} tensors vs {source_tensor_count} in the source"),
     });
-    let family = requested_format.split('_').next().unwrap_or(requested_format);
+    let family = requested_format
+        .split('_')
+        .next()
+        .unwrap_or(requested_format);
     let expected = ggml_type_by_name(family).map(|t| t.name.to_string());
     let matches = expected
         .as_deref()
@@ -121,10 +124,15 @@ pub fn validate_output(
         name: "output checksum recorded".into(),
         passed: output_sha256.is_some(),
         severity: "required".into(),
-        detail: output_sha256.clone().unwrap_or_else(|| "unavailable".into()),
+        detail: output_sha256
+            .clone()
+            .unwrap_or_else(|| "unavailable".into()),
     });
 
-    let ok = checks.iter().filter(|c| c.severity == "required").all(|c| c.passed);
+    let ok = checks
+        .iter()
+        .filter(|c| c.severity == "required")
+        .all(|c| c.passed);
     let savings_percent = if source_bytes > 0 {
         ((source_bytes as f64 - output_bytes as f64) / source_bytes as f64) * 100.0
     } else {
@@ -184,7 +192,10 @@ mod tests {
         let report = validate_output(&output, &source, 2, "Q4_K_M").unwrap();
         // Size shrank, so required checks pass, but the informational check flags
         // that the tensor mix was not what was asked for.
-        assert!(report.checks.iter().any(|c| c.name.contains("quantized as requested") && !c.passed));
+        assert!(report
+            .checks
+            .iter()
+            .any(|c| c.name.contains("quantized as requested") && !c.passed));
     }
 
     #[test]

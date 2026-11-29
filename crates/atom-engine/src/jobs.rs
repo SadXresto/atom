@@ -1,7 +1,8 @@
 //! Long-running jobs: import, verification, quantization and benchmarking.
 
 use atom_bench::{
-    all_cases, score_output, Environment, ModelRun, RunSettings, SuiteResult, ConsistencyResult, CaseResult,
+    all_cases, score_output, CaseResult, ConsistencyResult, Environment, ModelRun, RunSettings,
+    SuiteResult,
 };
 use atom_compression::{build_plan, default_output_name, validate_output};
 use atom_core::{AtomError, JobKind, Result};
@@ -46,7 +47,13 @@ impl AppState {
         let verify = cfg.verify_checksums;
         let (job_id, job) = self.inner.jobs.create(
             JobKind::Import,
-            format!("Import {}", source.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()),
+            format!(
+                "Import {}",
+                source
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default()
+            ),
             serde_json::json!({ "path": req.path }),
         );
         tokio::spawn(async move {
@@ -55,7 +62,11 @@ impl AppState {
             let job_for_block = job.clone();
             let result = tokio::task::spawn_blocking(move || {
                 import_model(&guard, &models_dir, &source, verify, |done, total| {
-                    let fraction = if total > 0 { (done as f64 / total as f64) * 0.85 } else { 0.05 };
+                    let fraction = if total > 0 {
+                        (done as f64 / total as f64) * 0.85
+                    } else {
+                        0.05
+                    };
                     job_for_block.progress("copying model into the library", fraction.max(0.01));
                 })
             })
@@ -115,9 +126,9 @@ impl AppState {
 
     pub fn start_verify(&self, model_id: &str) -> Result<String> {
         let state = self.clone();
-        let record = self
-            .model(model_id)
-            .ok_or_else(|| AtomError::NotFound(format!("model {model_id} is not in the library")))?;
+        let record = self.model(model_id).ok_or_else(|| {
+            AtomError::NotFound(format!("model {model_id} is not in the library"))
+        })?;
         let (job_id, job) = self.inner.jobs.create(
             JobKind::Verification,
             format!("Verify {}", record.label),
@@ -145,7 +156,10 @@ impl AppState {
                         let _ = lib.save();
                     }
                     record.verification = updated.verification.clone();
-                    job.log("info", format!("verification state: {:?}", updated.verification));
+                    job.log(
+                        "info",
+                        format!("verification state: {:?}", updated.verification),
+                    );
                     if failed {
                         job.finish_err("checksum verification failed");
                     } else {
@@ -166,9 +180,9 @@ impl AppState {
             ));
         }
         let state = self.clone();
-        let record = self
-            .model(&req.model_id)
-            .ok_or_else(|| AtomError::NotFound(format!("model {} is not in the library", req.model_id)))?;
+        let record = self.model(&req.model_id).ok_or_else(|| {
+            AtomError::NotFound(format!("model {} is not in the library", req.model_id))
+        })?;
         if let ModelKind::Compressed { .. } = record.kind {
             // Allowed: re-compressing a variant is a legitimate workflow.
         }
@@ -177,7 +191,12 @@ impl AppState {
             return Err(AtomError::Unavailable(tool.message));
         }
         let cfg = self.config();
-        let output_name = match req.output_name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let output_name = match req
+            .output_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             Some(name) => {
                 validate_file_name(name)?;
                 if !name.to_lowercase().ends_with(".gguf") {
@@ -192,7 +211,9 @@ impl AppState {
         let outputs_dir = PathBuf::from(&cfg.outputs_dir);
         let output_path = guard.resolve_new(outputs_dir.join(&output_name))?;
         if record.path == output_path.display().to_string() {
-            return Err(AtomError::Invalid("output path would overwrite the source model".into()));
+            return Err(AtomError::Invalid(
+                "output path would overwrite the source model".into(),
+            ));
         }
         let plan = build_plan(
             &tool,
@@ -251,15 +272,16 @@ impl AppState {
             let _ = std::fs::write(&log_path, log_text);
 
             job.progress("validating output", 0.98);
-            let validation = match validate_output(&output_path, &source_path, source_tensor_count, &format) {
-                Ok(v) => v,
-                Err(e) => {
-                    let _ = std::fs::remove_file(&output_path);
-                    let _ = std::fs::remove_file(&log_path);
-                    job.finish_err(format!("validation failed: {e}"));
-                    return;
-                }
-            };
+            let validation =
+                match validate_output(&output_path, &source_path, source_tensor_count, &format) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        let _ = std::fs::remove_file(&output_path);
+                        let _ = std::fs::remove_file(&log_path);
+                        job.finish_err(format!("validation failed: {e}"));
+                        return;
+                    }
+                };
             for check in &validation.checks {
                 job.log(
                     if check.passed { "info" } else { "error" },
@@ -292,7 +314,9 @@ impl AppState {
                 path: output_path.display().to_string(),
                 size_bytes: output_bytes,
                 sha256: validation.output_sha256.clone(),
-                verification: Verification::Verified { checked_at: chrono::Local::now().to_rfc3339() },
+                verification: Verification::Verified {
+                    checked_at: chrono::Local::now().to_rfc3339(),
+                },
                 imported_at: chrono::Local::now().to_rfc3339(),
                 kind: ModelKind::Compressed {
                     source_model_id: record.id.clone(),
@@ -314,7 +338,10 @@ impl AppState {
             state.log(
                 "info",
                 "quantize",
-                format!("{} produced {} ({:.1}% smaller)", format, output_name, validation.savings_percent),
+                format!(
+                    "{} produced {} ({:.1}% smaller)",
+                    format, output_name, validation.savings_percent
+                ),
             );
             job.progress("done", 1.0);
             job.finish_ok(serde_json::json!({
@@ -344,7 +371,10 @@ impl AppState {
             models.push(record);
         }
         let suite_ids: Vec<String> = if req.suite_ids.is_empty() {
-            atom_bench::suites().iter().map(|s| s.id.to_string()).collect()
+            atom_bench::suites()
+                .iter()
+                .map(|s| s.id.to_string())
+                .collect()
         } else {
             req.suite_ids.clone()
         };
@@ -355,7 +385,11 @@ impl AppState {
         }
         let settings = req.settings.clone().unwrap_or_default();
         let title = req.title.clone().unwrap_or_else(|| {
-            models.iter().map(|m| m.summary.label_quant()).collect::<Vec<_>>().join(" vs ")
+            models
+                .iter()
+                .map(|m| m.summary.label_quant())
+                .collect::<Vec<_>>()
+                .join(" vs ")
         });
         let (job_id, job) = self.inner.jobs.create(
             JobKind::Benchmark,
@@ -366,8 +400,16 @@ impl AppState {
         let task_job_id = job_id.clone();
         tokio::spawn(async move {
             job.start();
-            let result =
-                run_comparison_inner(&state, &job, models, &suite_ids, settings, title, &task_job_id).await;
+            let result = run_comparison_inner(
+                &state,
+                &job,
+                models,
+                &suite_ids,
+                settings,
+                title,
+                &task_job_id,
+            )
+            .await;
             match result {
                 Ok(cmp) => {
                     job.finish_ok(serde_json::json!({ "comparison_id": cmp.id }));
@@ -416,7 +458,10 @@ async fn run_comparison_inner(
         if job.is_cancelled() {
             return Err(job.cancelled_error());
         }
-        job.progress(&format!("loading {}", record.label), done_units as f64 / total_units as f64);
+        job.progress(
+            &format!("loading {}", record.label),
+            done_units as f64 / total_units as f64,
+        );
         let options = LoadOptions {
             model_path: record.path.clone(),
             model_label: record.label.clone(),
@@ -447,7 +492,13 @@ async fn run_comparison_inner(
             }
         };
         let pid = runtime.info.pid;
-        job.log("info", format!("{} loaded in {} ms (pid {pid})", record.label, runtime.info.load_ms));
+        job.log(
+            "info",
+            format!(
+                "{} loaded in {} ms (pid {pid})",
+                record.label, runtime.info.load_ms
+            ),
+        );
 
         // Peak RSS sampler for this model's run.
         let peak = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
@@ -461,7 +512,12 @@ async fn run_comparison_inner(
                     if stop.load(Ordering::SeqCst) {
                         break;
                     }
-                    let rss = monitor.lock().await.sample(Some(pid)).model_process_rss.unwrap_or(0);
+                    let rss = monitor
+                        .lock()
+                        .await
+                        .sample(Some(pid))
+                        .model_process_rss
+                        .unwrap_or(0);
                     peak.fetch_max(rss, Ordering::SeqCst);
                     tokio::time::sleep(Duration::from_millis(300)).await;
                 }
@@ -507,7 +563,10 @@ async fn run_comparison_inner(
                 done_units as f64 / total_units as f64,
             );
             let request = ChatRequest {
-                messages: vec![ChatMessage { role: "user".into(), content: case.prompt.to_string() }],
+                messages: vec![ChatMessage {
+                    role: "user".into(),
+                    content: case.prompt.to_string(),
+                }],
                 max_tokens: settings.max_tokens,
                 temperature: settings.temperature,
                 top_p: settings.top_p,
@@ -570,7 +629,12 @@ async fn run_comparison_inner(
                     return Err(job.cancelled_error());
                 }
                 job.progress(
-                    &format!("{}: consistency sample {}/{}", record.label, i + 1, repeat_count),
+                    &format!(
+                        "{}: consistency sample {}/{}",
+                        record.label,
+                        i + 1,
+                        repeat_count
+                    ),
                     done_units as f64 / total_units as f64,
                 );
                 let request = ChatRequest {
@@ -616,7 +680,8 @@ async fn run_comparison_inner(
             if !suite_ids.iter().any(|s| s == suite.id) || suite.kind != "quality" {
                 continue;
             }
-            let suite_cases: Vec<&CaseResult> = run.cases.iter().filter(|c| c.suite == suite.id).collect();
+            let suite_cases: Vec<&CaseResult> =
+                run.cases.iter().filter(|c| c.suite == suite.id).collect();
             if suite_cases.is_empty() {
                 continue;
             }
@@ -647,14 +712,20 @@ async fn run_comparison_inner(
     let env = Environment {
         os: std::env::consts::OS.to_string(),
         arch: std::env::consts::ARCH.to_string(),
-        cpu_count: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(0),
+        cpu_count: std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(0),
         total_memory: {
             let mut sys = sysinfo::System::new();
             sys.refresh_memory();
             sys.total_memory()
         },
         atom_version: env!("CARGO_PKG_VERSION").to_string(),
-        backend_version: state.backend().server.as_ref().and_then(|s| s.version.clone()),
+        backend_version: state
+            .backend()
+            .server
+            .as_ref()
+            .and_then(|s| s.version.clone()),
         started_at: chrono::Local::now().to_rfc3339(),
     };
     let cmp = atom_bench::Comparison {
@@ -691,4 +762,3 @@ fn empty_run(record: &ModelRecord) -> ModelRun {
         error: Some("model could not be loaded".into()),
     }
 }
-

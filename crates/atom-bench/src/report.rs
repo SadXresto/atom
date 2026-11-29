@@ -24,7 +24,11 @@ fn pct(value: Option<f64>) -> String {
 pub fn render_markdown(cmp: &Comparison) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "# ATOM comparison report — {}\n", cmp.title);
-    let _ = writeln!(out, "Generated {} by ATOM {}\n", cmp.created_at, cmp.environment.atom_version);
+    let _ = writeln!(
+        out,
+        "Generated {} by ATOM {}\n",
+        cmp.created_at, cmp.environment.atom_version
+    );
     let _ = writeln!(
         out,
         "> Quality numbers are the result of automated, rule-checked prompts. They are evidence of \
@@ -34,13 +38,24 @@ pub fn render_markdown(cmp: &Comparison) -> String {
     let _ = writeln!(out, "## Environment\n");
     let _ = writeln!(out, "| Field | Value |");
     let _ = writeln!(out, "| --- | --- |");
-    let _ = writeln!(out, "| OS | {} {} |", cmp.environment.os, cmp.environment.arch);
+    let _ = writeln!(
+        out,
+        "| OS | {} {} |",
+        cmp.environment.os, cmp.environment.arch
+    );
     let _ = writeln!(out, "| CPUs | {} |", cmp.environment.cpu_count);
-    let _ = writeln!(out, "| System RAM | {} |", fmt_bytes(cmp.environment.total_memory));
+    let _ = writeln!(
+        out,
+        "| System RAM | {} |",
+        fmt_bytes(cmp.environment.total_memory)
+    );
     let _ = writeln!(
         out,
         "| Backend | {} |",
-        cmp.environment.backend_version.clone().unwrap_or_else(|| "not reported".into())
+        cmp.environment
+            .backend_version
+            .clone()
+            .unwrap_or_else(|| "not reported".into())
     );
     let _ = writeln!(out, "| Context | {} tokens |", cmp.settings.context_length);
     let _ = writeln!(out, "| Threads | {} |", cmp.settings.threads);
@@ -54,34 +69,80 @@ pub fn render_markdown(cmp: &Comparison) -> String {
         "| Sampling | temp {:.2}, top_p {:.2}, seed {} |",
         cmp.settings.temperature,
         cmp.settings.top_p,
-        cmp.settings.seed.map(|s| s.to_string()).unwrap_or_else(|| "random".into())
+        cmp.settings
+            .seed
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| "random".into())
     );
 
     let _ = writeln!(out, "\n## Model metrics\n");
-    let _ = writeln!(out, "| Metric | {}", cmp.runs.iter().map(|r| r.label.clone()).collect::<Vec<_>>().join(" | "));
+    let _ = writeln!(
+        out,
+        "| Metric | {}",
+        cmp.runs
+            .iter()
+            .map(|r| r.label.clone())
+            .collect::<Vec<_>>()
+            .join(" | ")
+    );
     let _ = writeln!(
         out,
         "| --- |{}",
         cmp.runs.iter().map(|_| " --- |").collect::<String>()
     );
-    let row = |name: &str, values: Vec<String>| {
-        format!("| {} | {} |", name, values.join(" | "))
-    };
-    let _ = writeln!(out, "{}", row("Quantization", cmp.runs.iter().map(|r| r.quant.clone()).collect()));
-    let _ = writeln!(out, "{}", row("Kind", cmp.runs.iter().map(|r| r.kind.clone()).collect()));
-    let _ = writeln!(out, "{}", row("File size", cmp.runs.iter().map(|r| fmt_bytes(r.file_size)).collect()));
-    let _ = writeln!(out, "{}", row("Load time", cmp.runs.iter().map(|r| format!("{} ms", r.load_ms)).collect()));
+    let row = |name: &str, values: Vec<String>| format!("| {} | {} |", name, values.join(" | "));
     let _ = writeln!(
         out,
         "{}",
-        row("Peak process RSS", cmp.runs.iter().map(|r| fmt_bytes(r.peak_rss_bytes)).collect())
+        row(
+            "Quantization",
+            cmp.runs.iter().map(|r| r.quant.clone()).collect()
+        )
+    );
+    let _ = writeln!(
+        out,
+        "{}",
+        row("Kind", cmp.runs.iter().map(|r| r.kind.clone()).collect())
+    );
+    let _ = writeln!(
+        out,
+        "{}",
+        row(
+            "File size",
+            cmp.runs.iter().map(|r| fmt_bytes(r.file_size)).collect()
+        )
+    );
+    let _ = writeln!(
+        out,
+        "{}",
+        row(
+            "Load time",
+            cmp.runs
+                .iter()
+                .map(|r| format!("{} ms", r.load_ms))
+                .collect()
+        )
+    );
+    let _ = writeln!(
+        out,
+        "{}",
+        row(
+            "Peak process RSS",
+            cmp.runs
+                .iter()
+                .map(|r| fmt_bytes(r.peak_rss_bytes))
+                .collect()
+        )
     );
     let _ = writeln!(
         out,
         "{}",
         row(
             "Tokens/s (avg)",
-            cmp.runs.iter().map(|r| format!("{:.2}", r.avg_tokens_per_second)).collect()
+            cmp.runs
+                .iter()
+                .map(|r| format!("{:.2}", r.avg_tokens_per_second))
+                .collect()
         )
     );
     let _ = writeln!(
@@ -89,7 +150,10 @@ pub fn render_markdown(cmp: &Comparison) -> String {
         "{}",
         row(
             "Time to first token",
-            cmp.runs.iter().map(|r| format!("{:.0} ms", r.avg_ttft_ms)).collect()
+            cmp.runs
+                .iter()
+                .map(|r| format!("{:.0} ms", r.avg_ttft_ms))
+                .collect()
         )
     );
     let _ = writeln!(
@@ -97,7 +161,10 @@ pub fn render_markdown(cmp: &Comparison) -> String {
         "{}",
         row(
             "Automated quality index",
-            cmp.runs.iter().map(|r| format!("{:.1}/100", r.quality_index)).collect()
+            cmp.runs
+                .iter()
+                .map(|r| format!("{:.1}/100", r.quality_index))
+                .collect()
         )
     );
     let baseline = cmp.runs.first();
@@ -109,14 +176,21 @@ pub fn render_markdown(cmp: &Comparison) -> String {
             None
         };
         let speed = if b.avg_tokens_per_second > 0.0 {
-            Some((c.avg_tokens_per_second - b.avg_tokens_per_second) / b.avg_tokens_per_second * 100.0)
+            Some(
+                (c.avg_tokens_per_second - b.avg_tokens_per_second) / b.avg_tokens_per_second
+                    * 100.0,
+            )
         } else {
             None
         };
         let _ = writeln!(out, "\n## Deltas ({} → {})\n", b.label, c.label);
         let _ = writeln!(out, "- Disk space saved: **{}**", pct(size_saved));
         let _ = writeln!(out, "- Throughput change: **{}**", pct(speed));
-        let _ = writeln!(out, "- Quality index change: **{:+.1} points**", c.quality_index - b.quality_index);
+        let _ = writeln!(
+            out,
+            "- Quality index change: **{:+.1} points**",
+            c.quality_index - b.quality_index
+        );
         if let (Some(bc), Some(cc)) = (&b.consistency, &c.consistency) {
             let _ = writeln!(
                 out,
@@ -144,7 +218,12 @@ pub fn render_markdown(cmp: &Comparison) -> String {
             );
         }
         if let Some(c) = &run.consistency {
-            let _ = writeln!(out, "\nAgreement: {:.0}% — {}", c.agreement * 100.0, c.detail);
+            let _ = writeln!(
+                out,
+                "\nAgreement: {:.0}% — {}",
+                c.agreement * 100.0,
+                c.detail
+            );
         }
         let _ = writeln!(out, "\n| Case | Result | Detail |");
         let _ = writeln!(out, "| --- | --- | --- |");

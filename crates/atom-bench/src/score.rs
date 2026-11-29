@@ -23,7 +23,13 @@ pub fn normalize(text: &str) -> String {
     let lowered = text.to_lowercase();
     let stripped: String = lowered
         .chars()
-        .map(|c| if c.is_alphanumeric() || c.is_whitespace() { c } else { ' ' })
+        .map(|c| {
+            if c.is_alphanumeric() || c.is_whitespace() {
+                c
+            } else {
+                ' '
+            }
+        })
         .collect();
     stripped.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -43,7 +49,11 @@ pub fn extract_first_number(text: &str) -> Option<f64> {
     while i < bytes.len() {
         let c = bytes[i];
         let is_number_start = c.is_ascii_digit()
-            || (c == '-' && bytes.get(i + 1).map(|n| n.is_ascii_digit()).unwrap_or(false));
+            || (c == '-'
+                && bytes
+                    .get(i + 1)
+                    .map(|n| n.is_ascii_digit())
+                    .unwrap_or(false));
         if is_number_start {
             let mut token = String::new();
             token.push(c);
@@ -53,8 +63,15 @@ pub fn extract_first_number(text: &str) -> Option<f64> {
                 if ch.is_ascii_digit() || ch == '.' || ch == ',' || ch == ' ' {
                     // Keep spaces only between digits thousands separators like "1 000".
                     if ch == ' ' {
-                        if bytes.get(j + 1).map(|n| n.is_ascii_digit()).unwrap_or(false)
-                            && token.chars().last().map(|p| p.is_ascii_digit()).unwrap_or(false)
+                        if bytes
+                            .get(j + 1)
+                            .map(|n| n.is_ascii_digit())
+                            .unwrap_or(false)
+                            && token
+                                .chars()
+                                .last()
+                                .map(|p| p.is_ascii_digit())
+                                .unwrap_or(false)
                         {
                             j += 1;
                             continue;
@@ -96,7 +113,10 @@ pub fn score_output(scoring: &Scoring, output: &str) -> ScoreOutcome {
         }
         Scoring::ContainsAll(needles) => {
             let haystack = output.to_lowercase();
-            let missing: Vec<&String> = needles.iter().filter(|n| !haystack.contains(&n.to_lowercase())).collect();
+            let missing: Vec<&String> = needles
+                .iter()
+                .filter(|n| !haystack.contains(&n.to_lowercase()))
+                .collect();
             ScoreOutcome {
                 passed: missing.is_empty(),
                 detail: if missing.is_empty() {
@@ -104,7 +124,11 @@ pub fn score_output(scoring: &Scoring, output: &str) -> ScoreOutcome {
                 } else {
                     format!(
                         "missing: {}",
-                        missing.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")
+                        missing
+                            .iter()
+                            .map(|s| s.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
                     )
                 },
             }
@@ -114,7 +138,10 @@ pub fn score_output(scoring: &Scoring, output: &str) -> ScoreOutcome {
                 let passed = (found - value).abs() <= tolerance.max(f64::EPSILON);
                 ScoreOutcome {
                     passed,
-                    detail: format!("expected {value}, first number found was {}", trim_float(found)),
+                    detail: format!(
+                        "expected {value}, first number found was {}",
+                        trim_float(found)
+                    ),
                 }
             }
             None => ScoreOutcome {
@@ -123,11 +150,19 @@ pub fn score_output(scoring: &Scoring, output: &str) -> ScoreOutcome {
             },
         },
         Scoring::LineCount(expected) => {
-            let lines: Vec<&str> = output.lines().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
+            let lines: Vec<&str> = output
+                .lines()
+                .map(|l| l.trim())
+                .filter(|l| !l.is_empty())
+                .collect();
             let passed = lines.len() == *expected;
             ScoreOutcome {
                 passed,
-                detail: format!("expected {} non-empty lines, found {}", expected, lines.len()),
+                detail: format!(
+                    "expected {} non-empty lines, found {}",
+                    expected,
+                    lines.len()
+                ),
             }
         }
         Scoring::JsonEquals(expected) => match extract_json(output) {
@@ -139,7 +174,7 @@ pub fn score_output(scoring: &Scoring, output: &str) -> ScoreOutcome {
                         "JSON matched the required shape".into()
                     } else {
                         format!("JSON did not match: {}", truncate(&value.to_string(), 160))
-                    }
+                    },
                 }
             }
             None => ScoreOutcome {
@@ -148,7 +183,8 @@ pub fn score_output(scoring: &Scoring, output: &str) -> ScoreOutcome {
             },
         },
         Scoring::AllOf(parts) => {
-            let outcomes: Vec<ScoreOutcome> = parts.iter().map(|p| score_output(p, output)).collect();
+            let outcomes: Vec<ScoreOutcome> =
+                parts.iter().map(|p| score_output(p, output)).collect();
             let passed = outcomes.iter().all(|o| o.passed);
             ScoreOutcome {
                 passed,
@@ -164,13 +200,17 @@ pub fn score_output(scoring: &Scoring, output: &str) -> ScoreOutcome {
 
 fn json_equals(a: &serde_json::Value, b: &serde_json::Value) -> bool {
     match (a, b) {
-        (serde_json::Value::Number(x), serde_json::Value::Number(y)) => {
-            x.as_f64().zip(y.as_f64()).map(|(m, n)| (m - n).abs() < 1e-9).unwrap_or(false)
+        (serde_json::Value::Number(x), serde_json::Value::Number(y)) => x
+            .as_f64()
+            .zip(y.as_f64())
+            .map(|(m, n)| (m - n).abs() < 1e-9)
+            .unwrap_or(false),
+        (serde_json::Value::String(x), serde_json::Value::String(y)) => {
+            x.trim().eq_ignore_ascii_case(y.trim())
         }
-        (serde_json::Value::String(x), serde_json::Value::String(y)) => x.trim().eq_ignore_ascii_case(y.trim()),
-        (serde_json::Value::Object(x), serde_json::Value::Object(y)) => {
-            y.iter().all(|(k, v)| x.get(k).map(|xv| json_equals(xv, v)).unwrap_or(false))
-        }
+        (serde_json::Value::Object(x), serde_json::Value::Object(y)) => y
+            .iter()
+            .all(|(k, v)| x.get(k).map(|xv| json_equals(xv, v)).unwrap_or(false)),
         (serde_json::Value::Array(x), serde_json::Value::Array(y)) => {
             x.len() == y.len() && x.iter().zip(y.iter()).all(|(m, n)| json_equals(m, n))
         }
@@ -233,7 +273,10 @@ mod tests {
         assert_eq!(extract_first_number("The answer is 1,024."), Some(1024.0));
         assert_eq!(extract_first_number("x = -12"), Some(-12.0));
         assert_eq!(extract_first_number("no digits here"), None);
-        let s = Scoring::NumericEquals { value: 893.0, tolerance: 0.0 };
+        let s = Scoring::NumericEquals {
+            value: 893.0,
+            tolerance: 0.0,
+        };
         assert!(score_output(&s, "893").passed);
         assert!(score_output(&s, "The product is 893.").passed);
         assert!(!score_output(&s, "892").passed);

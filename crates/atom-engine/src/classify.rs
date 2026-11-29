@@ -255,7 +255,9 @@ impl AppState {
                 }
             };
             let Some(record) = project.classification.as_mut() else {
-                job.finish_err("the classification dataset disappeared during training".to_string());
+                job.finish_err(
+                    "the classification dataset disappeared during training".to_string(),
+                );
                 return;
             };
             record.training = Some(ClassifierTraining {
@@ -284,10 +286,7 @@ impl AppState {
 
 /// Load the stored checkpoint + CSV, export the bundle, validate it, and
 /// persist the export record.
-pub fn export_project(
-    state: &AppState,
-    project_id: &str,
-) -> Result<atom_micro::ClassifierExport> {
+pub fn export_project(state: &AppState, project_id: &str) -> Result<atom_micro::ClassifierExport> {
     let mut project = state.inner.micro.get(project_id)?;
     let record = project
         .classification
@@ -305,11 +304,7 @@ pub fn export_project(
             "the checkpoint's class count does not match the dataset record".into(),
         ));
     }
-    let dir = state
-        .inner
-        .micro
-        .classify_dir(project_id)
-        .join("export");
+    let dir = state.inner.micro.classify_dir(project_id).join("export");
     let export = export_classifier(&dir, &data, &model, &training.report)?;
     if let Some(record) = project.classification.as_mut() {
         record.export = Some(export.clone());

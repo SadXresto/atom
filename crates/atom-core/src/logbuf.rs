@@ -18,7 +18,10 @@ pub struct LogBuffer {
 
 impl LogBuffer {
     pub fn new(cap: usize) -> Self {
-        LogBuffer { cap, lines: Mutex::new(VecDeque::with_capacity(cap)) }
+        LogBuffer {
+            cap,
+            lines: Mutex::new(VecDeque::with_capacity(cap)),
+        }
     }
 
     pub fn push(&self, level: &str, target: &str, message: impl Into<String>) {

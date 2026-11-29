@@ -23,7 +23,9 @@ pub fn bin(name: &str) -> PathBuf {
     // The test binary can live in `<target>/<profile>/deps` or in a Cargo build
     // script directory, while the stub lands in `<target>/<profile>`. Walk up a
     // few directories and take the first match instead of assuming a layout.
-    let mut dir = exe.parent().expect("test executable has a parent directory");
+    let mut dir = exe
+        .parent()
+        .expect("test executable has a parent directory");
     for _ in 0..6 {
         let candidate = dir.join(exe_name(name));
         if candidate.is_file() {
@@ -49,7 +51,9 @@ pub fn bin(name: &str) -> PathBuf {
             other => panic!("could not build the stub binaries: {other:?}"),
         }
     });
-    let mut dir = exe.parent().expect("test executable has a parent directory");
+    let mut dir = exe
+        .parent()
+        .expect("test executable has a parent directory");
     for _ in 0..6 {
         let candidate = dir.join(exe_name(name));
         if candidate.is_file() {

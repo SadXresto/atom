@@ -2,7 +2,7 @@
 //! read from the file; nothing is guessed.
 
 use crate::gguf::GgufFile;
-use crate::quant::{ftype_name, ggml_type, compatibility, QuantizeCompatibility};
+use crate::quant::{compatibility, ftype_name, ggml_type, QuantizeCompatibility};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -70,18 +70,22 @@ impl ModelSummary {
             .iter()
             .map(|(id, elements)| TensorTypeShare {
                 id: *id,
-                name: ggml_type(*id).map(|t| t.name.to_string()).unwrap_or_else(|| format!("type_{id}")),
+                name: ggml_type(*id)
+                    .map(|t| t.name.to_string())
+                    .unwrap_or_else(|| format!("type_{id}")),
                 elements: *elements,
-                share: if total_elements > 0 { *elements as f64 / total_elements as f64 } else { 0.0 },
+                share: if total_elements > 0 {
+                    *elements as f64 / total_elements as f64
+                } else {
+                    0.0
+                },
             })
             .collect();
 
-        let vocab_size = gguf
-            .get("tokenizer.ggml.tokens")
-            .and_then(|v| match v {
-                crate::gguf::GgufValue::Array(items) => Some(items.len() as u64),
-                _ => None,
-            });
+        let vocab_size = gguf.get("tokenizer.ggml.tokens").and_then(|v| match v {
+            crate::gguf::GgufValue::Array(items) => Some(items.len() as u64),
+            _ => None,
+        });
 
         let kv_bytes_per_token = match (block_count, head_count, embedding_length) {
             (Some(layers), Some(heads), Some(emb)) if heads > 0 => {
@@ -94,7 +98,10 @@ impl ModelSummary {
         };
 
         let weights_bytes = gguf.weight_bytes();
-        let compat = compatibility(dominant_type_id, declared_quant.as_deref().unwrap_or(&dominant_quant));
+        let compat = compatibility(
+            dominant_type_id,
+            declared_quant.as_deref().unwrap_or(&dominant_quant),
+        );
 
         let memory_note = match (weights_bytes, kv_bytes_per_token) {
             (0, _) => "Tensor byte layout is unknown for this file; runtime memory cannot be estimated from metadata.".into(),
@@ -109,7 +116,9 @@ impl ModelSummary {
             ),
         };
 
-        let label_quant = declared_quant.clone().unwrap_or_else(|| dominant_quant.clone());
+        let label_quant = declared_quant
+            .clone()
+            .unwrap_or_else(|| dominant_quant.clone());
 
         ModelSummary {
             architecture: arch,

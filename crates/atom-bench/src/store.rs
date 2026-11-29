@@ -106,13 +106,19 @@ pub struct ModelRun {
 
 impl ModelRun {
     pub fn recompute_summary(&mut self) {
-        let quality: Vec<&SuiteResult> = self.suites.iter().filter(|s| s.kind == "quality").collect();
+        let quality: Vec<&SuiteResult> =
+            self.suites.iter().filter(|s| s.kind == "quality").collect();
         if quality.is_empty() {
             self.quality_index = 0.0;
         } else {
-            self.quality_index = quality.iter().map(|s| s.pass_rate).sum::<f64>() / quality.len() as f64;
+            self.quality_index =
+                quality.iter().map(|s| s.pass_rate).sum::<f64>() / quality.len() as f64;
         }
-        let rated: Vec<&CaseResult> = self.cases.iter().filter(|c| c.tokens_per_second > 0.0).collect();
+        let rated: Vec<&CaseResult> = self
+            .cases
+            .iter()
+            .filter(|c| c.tokens_per_second > 0.0)
+            .collect();
         self.avg_tokens_per_second = if rated.is_empty() {
             0.0
         } else {
@@ -209,8 +215,12 @@ impl ComparisonStore {
             if path.extension().and_then(|e| e.to_str()) != Some("json") {
                 continue;
             }
-            let Ok(raw) = std::fs::read_to_string(&path) else { continue };
-            let Ok(cmp) = serde_json::from_str::<Comparison>(&raw) else { continue };
+            let Ok(raw) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let Ok(cmp) = serde_json::from_str::<Comparison>(&raw) else {
+                continue;
+            };
             let baseline = cmp.runs.first();
             let candidate = cmp.runs.get(1);
             let size_saved = match (baseline, candidate) {
@@ -220,9 +230,10 @@ impl ComparisonStore {
                 _ => None,
             };
             let speed_delta = match (baseline, candidate) {
-                (Some(b), Some(c)) if b.avg_tokens_per_second > 0.0 => {
-                    Some((c.avg_tokens_per_second - b.avg_tokens_per_second) / b.avg_tokens_per_second * 100.0)
-                }
+                (Some(b), Some(c)) if b.avg_tokens_per_second > 0.0 => Some(
+                    (c.avg_tokens_per_second - b.avg_tokens_per_second) / b.avg_tokens_per_second
+                        * 100.0,
+                ),
                 _ => None,
             };
             let quality_delta = match (baseline, candidate) {

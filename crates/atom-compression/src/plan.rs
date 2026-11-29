@@ -50,9 +50,10 @@ pub fn detect_tool(explicit: Option<&str>) -> ToolStatus {
             supported_types: Vec::new(),
             allow_requantize: false,
             checked_at,
-            message: "llama-quantize was not found. Permanent compression needs a llama.cpp build; \
+            message:
+                "llama-quantize was not found. Permanent compression needs a llama.cpp build; \
                       set the binary path in Settings."
-                .into(),
+                    .into(),
         };
     };
     let help = read_help(&path);
@@ -113,19 +114,25 @@ pub struct FormatOption {
 }
 
 fn family_supported(supported: &[String], format: &QuantFormat) -> bool {
-    if supported.iter().any(|s| s.eq_ignore_ascii_case(format.name)) {
+    if supported
+        .iter()
+        .any(|s| s.eq_ignore_ascii_case(format.name))
+    {
         return true;
     }
     // `Q5_K_M` is covered by a tool advertising `Q5_K`.
     supported.iter().any(|s| {
-        format.name.starts_with(s.as_str())
-            && format.name.as_bytes().get(s.len()) == Some(&b'_')
+        format.name.starts_with(s.as_str()) && format.name.as_bytes().get(s.len()) == Some(&b'_')
     })
 }
 
 /// Every format ATOM knows about, annotated with what the installed tool and the
 /// selected source model actually allow.
-pub fn formats_for(tool: &ToolStatus, source: &ModelSummary, source_size: u64) -> Vec<FormatOption> {
+pub fn formats_for(
+    tool: &ToolStatus,
+    source: &ModelSummary,
+    source_size: u64,
+) -> Vec<FormatOption> {
     let compat = &source.compatibility;
     format_catalog()
         .iter()
@@ -195,7 +202,9 @@ pub fn build_plan(
     source_requires_requantize: bool,
 ) -> Result<QuantizePlan> {
     if !tool.available {
-        return Err(AtomError::Unavailable("llama-quantize is not installed".into()));
+        return Err(AtomError::Unavailable(
+            "llama-quantize is not installed".into(),
+        ));
     }
     let tool_path = tool
         .path
@@ -206,7 +215,9 @@ pub fn build_plan(
             "refusing to quantize onto the source model; choose a separate output directory".into(),
         ));
     }
-    let known = format_catalog().iter().any(|f| f.name.eq_ignore_ascii_case(format));
+    let known = format_catalog()
+        .iter()
+        .any(|f| f.name.eq_ignore_ascii_case(format));
     if !known {
         return Err(AtomError::Invalid(format!(
             "'{format}' is not a quantization type ATOM offers"
@@ -215,7 +226,9 @@ pub fn build_plan(
     if ggml_type_by_name(format.split('_').next().unwrap_or(format)).is_none()
         && !format.contains('_')
     {
-        return Err(AtomError::Invalid(format!("unknown tensor type for '{format}'")));
+        return Err(AtomError::Invalid(format!(
+            "unknown tensor type for '{format}'"
+        )));
     }
     let mut argv = Vec::new();
     if source_requires_requantize {
@@ -248,8 +261,10 @@ pub fn default_output_name(source_file: &str, format: &str) -> String {
         .file_stem()
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_else(|| "model".into());
-    let cleaned = stem
-        .replace(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_' && c != '.', "-");
+    let cleaned = stem.replace(
+        |c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_' && c != '.',
+        "-",
+    );
     format!("{cleaned}-{}.gguf", format.to_lowercase())
 }
 
@@ -274,7 +289,11 @@ mod tests {
 
     fn uuid_like() -> String {
         use std::time::{SystemTime, UNIX_EPOCH};
-        SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos().to_string()
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+            .to_string()
     }
 
     fn fake_tool() -> ToolStatus {
@@ -283,7 +302,13 @@ mod tests {
             path: Some("/usr/bin/llama-quantize".into()),
             version: None,
             formats_from_tool: true,
-            supported_types: vec!["Q2_K".into(), "Q4_K".into(), "Q5_K".into(), "Q6_K".into(), "Q8_0".into()],
+            supported_types: vec![
+                "Q2_K".into(),
+                "Q4_K".into(),
+                "Q5_K".into(),
+                "Q6_K".into(),
+                "Q8_0".into(),
+            ],
             allow_requantize: true,
             checked_at: String::new(),
             message: String::new(),
@@ -296,7 +321,11 @@ mod tests {
         let options = formats_for(&fake_tool(), &summary, size);
         let q4 = options.iter().find(|o| o.name == "Q4_K_M").unwrap();
         assert!(q4.supported_by_tool, "Q4_K covers Q4_K_M");
-        assert!(q4.supported_for_source, "{} ({})", q4.note, q4.estimated_bytes);
+        assert!(
+            q4.supported_for_source,
+            "{} ({})",
+            q4.note, q4.estimated_bytes
+        );
         assert!(q4.estimated_bytes < size);
         assert!(q4.estimated_savings_percent > 0.0);
         let q4_0 = options.iter().find(|o| o.name == "Q4_0").unwrap();

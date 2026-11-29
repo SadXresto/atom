@@ -202,14 +202,23 @@ impl AtomConfig {
 
     pub fn validate(&self) -> Result<()> {
         if self.threads == 0 || self.threads > 512 {
-            return Err(AtomError::Invalid("threads must be between 1 and 512".into()));
+            return Err(AtomError::Invalid(
+                "threads must be between 1 and 512".into(),
+            ));
         }
         if self.context_length < 128 {
-            return Err(AtomError::Invalid("context length must be at least 128".into()));
+            return Err(AtomError::Invalid(
+                "context length must be at least 128".into(),
+            ));
         }
         for kv in [&self.kv_cache_type_k, &self.kv_cache_type_v] {
-            if !matches!(kv.as_str(), "f16" | "f32" | "q8_0" | "q4_0" | "q4_1" | "iq4_nl" | "q5_0" | "q5_1") {
-                return Err(AtomError::Invalid(format!("unsupported KV cache type '{kv}'")));
+            if !matches!(
+                kv.as_str(),
+                "f16" | "f32" | "q8_0" | "q4_0" | "q4_1" | "iq4_nl" | "q5_0" | "q5_1"
+            ) {
+                return Err(AtomError::Invalid(format!(
+                    "unsupported KV cache type '{kv}'"
+                )));
             }
         }
         for root in &self.model_roots {
@@ -222,7 +231,10 @@ impl AtomConfig {
 }
 
 fn default_threads() -> u32 {
-    std::thread::available_parallelism().map(|n| n.get() as u32).unwrap_or(4).min(32)
+    std::thread::available_parallelism()
+        .map(|n| n.get() as u32)
+        .unwrap_or(4)
+        .min(32)
 }
 
 pub fn ensure_parent(path: &Path) -> Result<()> {

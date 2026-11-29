@@ -164,7 +164,11 @@ pub fn generate_project(
     Ok(())
 }
 
-pub fn build(dir: &Path, cancel: impl Fn() -> bool, log: impl FnMut(&str)) -> Result<FirmwareReport> {
+pub fn build(
+    dir: &Path,
+    cancel: impl Fn() -> bool,
+    log: impl FnMut(&str),
+) -> Result<FirmwareReport> {
     let pio = crate::tools::find_program("pio").ok_or_else(|| {
         AtomError::Unavailable(
             "PlatformIO Core (`pio`) was not found on PATH. Install it with `pip install platformio`, \
@@ -201,7 +205,15 @@ pub fn build(dir: &Path, cancel: impl Fn() -> bool, log: impl FnMut(&str)) -> Re
         built: success,
         build_tool: pio.display().to_string(),
         artifact_path: artifact,
-        log_tail: tail.iter().rev().take(120).cloned().collect::<Vec<_>>().into_iter().rev().collect(),
+        log_tail: tail
+            .iter()
+            .rev()
+            .take(120)
+            .cloned()
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect(),
         error: if success {
             None
         } else {
@@ -248,7 +260,14 @@ pub fn upload(dir: &Path, cancel: impl Fn() -> bool, log: impl FnMut(&str)) -> R
                 .into(),
         ));
     }
-    Ok(tail.into_iter().rev().take(40).collect::<Vec<_>>().into_iter().rev().collect())
+    Ok(tail
+        .into_iter()
+        .rev()
+        .take(40)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect())
 }
 
 pub fn find_firmware(dir: &Path) -> Option<String> {

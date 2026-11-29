@@ -30,7 +30,11 @@ impl Monitor {
     pub fn new(capacity: usize) -> Self {
         let mut sys = System::new_all();
         sys.refresh_all();
-        Monitor { sys, history: VecDeque::with_capacity(capacity), capacity }
+        Monitor {
+            sys,
+            history: VecDeque::with_capacity(capacity),
+            capacity,
+        }
     }
 
     pub fn sample(&mut self, model_pid: Option<u32>) -> Snapshot {

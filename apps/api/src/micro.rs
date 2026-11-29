@@ -5,7 +5,9 @@ use atom_core::AtomError;
 use atom_engine::classify::{
     self as classification, ClassifyImportRequest, ClassifyProfileRequest, ClassifyTrainRequest,
 };
-use atom_engine::micro::{self, BenchmarkRequest, DatasetRequest, DistillRequest, InferRequest, TrainRequest};
+use atom_engine::micro::{
+    self, BenchmarkRequest, DatasetRequest, DistillRequest, InferRequest, TrainRequest,
+};
 use atom_engine::AppState;
 use axum::{
     extract::{Path as AxumPath, Query, State},
@@ -36,14 +38,23 @@ pub fn router() -> Router<AppState> {
         .route("/micro/catalog", get(catalog))
         .route("/micro/benchmark-schema", get(benchmark_schema))
         .route("/micro/projects", get(list_projects).post(create_project))
-        .route("/micro/projects/{id}", get(get_project).patch(patch_project).delete(delete_project))
+        .route(
+            "/micro/projects/{id}",
+            get(get_project).patch(patch_project).delete(delete_project),
+        )
         .route("/micro/projects/{id}/dataset", post(import_dataset))
-        .route("/micro/projects/{id}/classification/profile", post(classify_profile))
+        .route(
+            "/micro/projects/{id}/classification/profile",
+            post(classify_profile),
+        )
         .route(
             "/micro/projects/{id}/classification/dataset",
             post(classify_dataset),
         )
-        .route("/micro/projects/{id}/classification/train", post(classify_train))
+        .route(
+            "/micro/projects/{id}/classification/train",
+            post(classify_train),
+        )
         .route(
             "/micro/projects/{id}/classification/export",
             post(classify_export),
@@ -55,7 +66,10 @@ pub fn router() -> Router<AppState> {
         .route("/micro/projects/{id}/memory", post(memory))
         .route("/micro/projects/{id}/export", post(export))
         .route("/micro/projects/{id}/firmware/build", post(build_firmware))
-        .route("/micro/projects/{id}/firmware/deploy", post(deploy_firmware))
+        .route(
+            "/micro/projects/{id}/firmware/deploy",
+            post(deploy_firmware),
+        )
         .route("/micro/projects/{id}/benchmarks", post(import_benchmarks))
         .route("/micro/projects/{id}/infer", post(infer))
         .route("/micro/projects/{id}/files/{name}", get(download_file))
@@ -98,16 +112,27 @@ struct CreateBody {
     target_id: String,
 }
 
-async fn create_project(State(state): State<AppState>, Json(body): Json<CreateBody>) -> ApiResult<Json<Value>> {
-    let project = state
-        .inner
-        .micro
-        .create(&body.name, &body.description, &body.domain, &body.target_id)?;
-    state.log("info", "micro", format!("created micro project {}", project.name));
+async fn create_project(
+    State(state): State<AppState>,
+    Json(body): Json<CreateBody>,
+) -> ApiResult<Json<Value>> {
+    let project =
+        state
+            .inner
+            .micro
+            .create(&body.name, &body.description, &body.domain, &body.target_id)?;
+    state.log(
+        "info",
+        "micro",
+        format!("created micro project {}", project.name),
+    );
     Ok(Json(json!({ "project": project_value(&project) })))
 }
 
-async fn get_project(State(state): State<AppState>, AxumPath(id): AxumPath<String>) -> ApiResult<Json<Value>> {
+async fn get_project(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> ApiResult<Json<Value>> {
     let project = state.inner.micro.get(&id)?;
     let capabilities = atom_micro::tools::capabilities();
     Ok(Json(json!({
@@ -133,7 +158,9 @@ async fn patch_project(
     let mut project = state.inner.micro.get(&id)?;
     if let Some(name) = body.name {
         if name.trim().len() < 2 {
-            return Err(AtomError::Invalid("project name needs at least 2 characters".into()).into());
+            return Err(
+                AtomError::Invalid("project name needs at least 2 characters".into()).into(),
+            );
         }
         project.name = name.trim().to_string();
     }
@@ -247,7 +274,10 @@ async fn distill(
     Ok(Json(json!({ "job_id": job })))
 }
 
-async fn evaluate(State(state): State<AppState>, AxumPath(id): AxumPath<String>) -> ApiResult<Json<Value>> {
+async fn evaluate(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> ApiResult<Json<Value>> {
     let report = micro::evaluate_project(&state, &id)?;
     Ok(Json(json!({ "evaluation": report })))
 }
@@ -281,17 +311,26 @@ async fn memory(
     Ok(Json(json!({ "memory": plan })))
 }
 
-async fn export(State(state): State<AppState>, AxumPath(id): AxumPath<String>) -> ApiResult<Json<Value>> {
+async fn export(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> ApiResult<Json<Value>> {
     let report = micro::export_project(&state, &id)?;
     Ok(Json(json!({ "export": report })))
 }
 
-async fn build_firmware(State(state): State<AppState>, AxumPath(id): AxumPath<String>) -> ApiResult<Json<Value>> {
+async fn build_firmware(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> ApiResult<Json<Value>> {
     let job = state.start_micro_firmware(&id, false)?;
     Ok(Json(json!({ "job_id": job })))
 }
 
-async fn deploy_firmware(State(state): State<AppState>, AxumPath(id): AxumPath<String>) -> ApiResult<Json<Value>> {
+async fn deploy_firmware(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> ApiResult<Json<Value>> {
     let job = state.start_micro_firmware(&id, true)?;
     Ok(Json(json!({ "job_id": job })))
 }

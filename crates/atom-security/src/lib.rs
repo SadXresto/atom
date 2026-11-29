@@ -103,25 +103,32 @@ fn reject_suspicious(path: &Path) -> Result<()> {
 pub fn validate_file_name(name: &str) -> Result<()> {
     let trimmed = name.trim();
     if trimmed.is_empty() || trimmed.len() > 200 {
-        return Err(AtomError::Invalid("file name must be 1-200 characters".into()));
+        return Err(AtomError::Invalid(
+            "file name must be 1-200 characters".into(),
+        ));
     }
     if trimmed.starts_with('.') {
-        return Err(AtomError::Invalid("file name may not start with a dot".into()));
+        return Err(AtomError::Invalid(
+            "file name may not start with a dot".into(),
+        ));
     }
-    let banned = ['/', '\\', ':', '*', '?', '"', '<', '>', '|', '\0', '\n', '\r', ';', '&', '`', '$'];
-    if trimmed.chars().any(|c| banned.contains(&c) || c.is_control()) {
-        return Err(AtomError::Invalid(format!("'{trimmed}' contains characters that are not allowed in a file name")));
+    let banned = [
+        '/', '\\', ':', '*', '?', '"', '<', '>', '|', '\0', '\n', '\r', ';', '&', '`', '$',
+    ];
+    if trimmed
+        .chars()
+        .any(|c| banned.contains(&c) || c.is_control())
+    {
+        return Err(AtomError::Invalid(format!(
+            "'{trimmed}' contains characters that are not allowed in a file name"
+        )));
     }
     Ok(())
 }
 
 /// Human display name for a model: trimmed, control characters removed, bounded.
 pub fn sanitize_label(text: &str, max: usize) -> String {
-    let cleaned: String = text
-        .chars()
-        .filter(|c| !c.is_control())
-        .take(max)
-        .collect();
+    let cleaned: String = text.chars().filter(|c| !c.is_control()).take(max).collect();
     cleaned.trim().to_string()
 }
 
@@ -220,6 +227,9 @@ mod tests {
         std::fs::write(&file, b"abc").unwrap();
         let (hash, len) = sha256_file(&file).unwrap();
         assert_eq!(len, 3);
-        assert_eq!(hash, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(
+            hash,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
     }
 }

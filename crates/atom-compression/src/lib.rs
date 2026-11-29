@@ -12,7 +12,8 @@ pub mod run;
 pub mod validate;
 
 pub use plan::{
-    build_plan, default_output_name, detect_tool, formats_for, FormatOption, QuantizePlan, ToolStatus,
+    build_plan, default_output_name, detect_tool, formats_for, FormatOption, QuantizePlan,
+    ToolStatus,
 };
 pub use run::{run_quantize, QuantizeOutcome};
 pub use validate::{validate_output, ValidationCheck, ValidationReport};

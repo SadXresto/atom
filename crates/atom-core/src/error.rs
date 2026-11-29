@@ -81,7 +81,10 @@ pub struct ErrorBody {
 
 impl Serialize for AtomError {
     fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        let body = ErrorBody { code: self.code(), message: self.to_string() };
+        let body = ErrorBody {
+            code: self.code(),
+            message: self.to_string(),
+        };
         body.serialize(s)
     }
 }

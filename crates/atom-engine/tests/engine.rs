@@ -97,7 +97,12 @@ async fn quantization_refuses_without_tool_and_never_creates_output() {
         })
         .expect("import starts");
     let imported = wait(&state, &job_id).await;
-    assert_eq!(imported.status, JobStatus::Succeeded, "{:?}", imported.error);
+    assert_eq!(
+        imported.status,
+        JobStatus::Succeeded,
+        "{:?}",
+        imported.error
+    );
     let model = state.models().into_iter().next().unwrap();
 
     // No llama-quantize in this environment: ATOM must refuse, not simulate.
@@ -132,7 +137,12 @@ async fn comparison_requires_inference_backend() {
         })
         .expect("import starts");
     let imported = wait(&state, &job_id).await;
-    assert_eq!(imported.status, JobStatus::Succeeded, "{:?}", imported.error);
+    assert_eq!(
+        imported.status,
+        JobStatus::Succeeded,
+        "{:?}",
+        imported.error
+    );
     let model = state.models().into_iter().next().unwrap();
 
     let result = state.start_comparison(ComparisonRequest {

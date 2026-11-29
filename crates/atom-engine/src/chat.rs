@@ -53,7 +53,10 @@ impl Conversation {
     }
 
     pub fn to_markdown(&self) -> String {
-        let mut out = format!("# {}\n\nModel: {}\nCreated: {}\n\n", self.title, self.model_label, self.created_at);
+        let mut out = format!(
+            "# {}\n\nModel: {}\nCreated: {}\n\n",
+            self.title, self.model_label, self.created_at
+        );
         for message in &self.messages {
             out.push_str(&format!("## {}\n\n{}\n\n", message.role, message.content));
         }

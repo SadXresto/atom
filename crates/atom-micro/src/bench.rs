@@ -50,7 +50,9 @@ pub fn schema_example() -> serde_json::Value {
 pub fn parse_report(path: &Path, source: &Path) -> Result<(String, String, Vec<DeviceBenchmark>)> {
     let meta = std::fs::metadata(path)?;
     if meta.len() > 4 * 1024 * 1024 {
-        return Err(AtomError::Invalid("benchmark report is larger than 4 MiB".into()));
+        return Err(AtomError::Invalid(
+            "benchmark report is larger than 4 MiB".into(),
+        ));
     }
     let raw = std::fs::read_to_string(path)?;
     let report: RawReport = serde_json::from_str(&raw)
@@ -68,9 +70,9 @@ pub fn parse_report(path: &Path, source: &Path) -> Result<(String, String, Vec<D
         let tps = run.tokens_per_second.ok_or_else(|| {
             AtomError::Invalid(format!("run {} has no tokens_per_second", index + 1))
         })?;
-        let latency = run.latency_ms.ok_or_else(|| {
-            AtomError::Invalid(format!("run {} has no latency_ms", index + 1))
-        })?;
+        let latency = run
+            .latency_ms
+            .ok_or_else(|| AtomError::Invalid(format!("run {} has no latency_ms", index + 1)))?;
         if !tps.is_finite() || tps <= 0.0 {
             return Err(AtomError::Invalid(format!(
                 "run {} reports tokens_per_second={tps}; a measured positive rate is required",
