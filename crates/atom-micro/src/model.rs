@@ -337,8 +337,8 @@ impl ByteMlp {
                         dh[k] = 0.0;
                     }
                 }
-                for pos in 0..self.context {
-                    let base = pos * VOCAB + ids[pos] as usize;
+                for (pos, id) in ids.iter().enumerate() {
+                    let base = pos * VOCAB + *id as usize;
                     for k in 0..hidden {
                         grad_w1[k * in_dim + base] += dh[k];
                     }
@@ -348,13 +348,27 @@ impl ByteMlp {
                 }
                 filled += 1;
                 if filled >= batch {
-                    self.apply_grads(&mut grad_w1, &mut grad_b1, &mut grad_w2, &mut grad_b2, lr, filled);
+                    self.apply_grads(
+                        &mut grad_w1,
+                        &mut grad_b1,
+                        &mut grad_w2,
+                        &mut grad_b2,
+                        lr,
+                        filled,
+                    );
                     filled = 0;
                 }
                 windows_total += 1;
             }
             if filled > 0 {
-                self.apply_grads(&mut grad_w1, &mut grad_b1, &mut grad_w2, &mut grad_b2, lr, filled);
+                self.apply_grads(
+                    &mut grad_w1,
+                    &mut grad_b1,
+                    &mut grad_w2,
+                    &mut grad_b2,
+                    lr,
+                    filled,
+                );
             }
             // Progress within this epoch from real completed windows.
             let epoch_val = self.evaluate_quick(val);
@@ -459,8 +473,8 @@ impl ByteMlp {
             let logits = self.logits_for(ids);
             let max = logits.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
             let mut sum = 0f64;
-            for v in 0..VOCAB {
-                sum += ((logits[v] - max) as f64).exp();
+            for logit in &logits {
+                sum += ((*logit - max) as f64).exp();
             }
             let prob = (((logits[target] - max) as f64).exp() / sum).max(1e-12);
             loss += -prob.ln();
@@ -480,8 +494,16 @@ impl ByteMlp {
             windows: count,
             loss: mean_loss,
             perplexity: mean_loss.exp(),
-            top1: if count > 0 { top1 as f64 / count as f64 } else { 0.0 },
-            top5: if count > 0 { top5 as f64 / count as f64 } else { 0.0 },
+            top1: if count > 0 {
+                top1 as f64 / count as f64
+            } else {
+                0.0
+            },
+            top5: if count > 0 {
+                top5 as f64 / count as f64
+            } else {
+                0.0
+            },
             duration_ms: started.elapsed().as_millis() as u64,
             samples: self.sample_set(bytes),
             note: "Measured on held-out validation windows. Rule-free: this is the model's \
@@ -493,7 +515,8 @@ impl ByteMlp {
     fn sample_set(&self, val: &[u8]) -> Vec<SampleGeneration> {
         let mut samples = Vec::new();
         let prompts = [
-            val.get(..self.context).map(|s| String::from_utf8_lossy(s).to_string()),
+            val.get(..self.context)
+                .map(|s| String::from_utf8_lossy(s).to_string()),
             val.get(val.len() / 2..val.len() / 2 + self.context)
                 .map(|s| String::from_utf8_lossy(s).to_string()),
         ];
@@ -508,7 +531,13 @@ impl ByteMlp {
         samples
     }
 
-    pub fn generate(&self, prompt: &[u8], max_tokens: usize, temperature: f32, seed: u64) -> String {
+    pub fn generate(
+        &self,
+        prompt: &[u8],
+        max_tokens: usize,
+        temperature: f32,
+        seed: u64,
+    ) -> String {
         let mut rng = Rng::new(seed);
         let mut window: Vec<u8> = vec![b' '; self.context];
         for byte in prompt.iter().rev().take(self.context).rev() {
@@ -599,8 +628,8 @@ impl ByteMlp {
             let mut raw = vec![0u8; len * 4];
             file.read_exact(&mut raw)?;
             let mut values = Vec::with_capacity(len);
-            for chunk in raw.chunks_exact(4) {
-                values.push(f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
+            for chunk in raw.as_chunks::<4>().0 {
+                values.push(f32::from_le_bytes(*chunk));
             }
             arrays.push(values);
         }
@@ -706,7 +735,7 @@ impl QMatrix {
                 }
                 for (row, chunk) in values.chunks_exact(cols).enumerate() {
                     let scale = scales[row];
-                    let mut bytes = Vec::with_capacity((cols + 1) / 2);
+                    let mut bytes = Vec::with_capacity(cols.div_ceil(2));
                     for pair in chunk.chunks(2) {
                         let a = (pair[0] / scale).round().clamp(-7.0, 7.0) as i8 as u8 & 0x0f;
                         let b = pair
@@ -720,20 +749,26 @@ impl QMatrix {
             }
             _ => return Err(AtomError::Internal("unsupported quantization bits".into())),
         }
-        Ok(QMatrix { rows, cols, bits, scales, data })
+        Ok(QMatrix {
+            rows,
+            cols,
+            bits,
+            scales,
+            data,
+        })
     }
 
     pub fn dequantize(&self) -> Vec<f32> {
         let mut out = Vec::with_capacity(self.rows * self.cols);
         match self.bits {
             32 => {
-                for chunk in self.data.chunks_exact(4) {
-                    out.push(f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]));
+                for chunk in self.data.as_chunks::<4>().0 {
+                    out.push(f32::from_le_bytes(*chunk));
                 }
             }
             16 => {
-                for chunk in self.data.chunks_exact(2) {
-                    out.push(f16_to_f32(u16::from_le_bytes([chunk[0], chunk[1]])));
+                for chunk in self.data.as_chunks::<2>().0 {
+                    out.push(f16_to_f32(u16::from_le_bytes(*chunk)));
                 }
             }
             8 => {
@@ -745,7 +780,7 @@ impl QMatrix {
                 }
             }
             4 => {
-                for (row, chunk) in self.data.chunks_exact((self.cols + 1) / 2).enumerate() {
+                for (row, chunk) in self.data.chunks_exact(self.cols.div_ceil(2)).enumerate() {
                     let scale = self.scales[row];
                     let mut produced = 0;
                     for byte in chunk {

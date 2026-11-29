@@ -225,7 +225,11 @@ pub fn split_documents(docs: &[String], seed: u64, val_ratio: f64) -> (String, S
     let mut train = String::new();
     let mut val = String::new();
     for (position, index) in order.iter().enumerate() {
-        let target = if position < val_count { &mut val } else { &mut train };
+        let target = if position < val_count {
+            &mut val
+        } else {
+            &mut train
+        };
         target.push_str(&docs[*index]);
         target.push('\n');
     }
@@ -275,7 +279,7 @@ pub fn analyze(docs: &[String], train: &str, val: &str, val_ratio: f64) -> Datas
             },
         })
         .collect();
-    top.sort_by(|a, b| b.count.cmp(&a.count));
+    top.sort_by_key(|a| std::cmp::Reverse(a.count));
     top.truncate(12);
     DatasetStats {
         documents: docs.len(),
@@ -307,7 +311,13 @@ pub struct ImportedDataset {
 
 /// Read `source`, validate it, write a normalized copy into `project_dir`, and
 /// return the analysed dataset. The source file is never modified.
-pub fn import(source: &Path, project_dir: &Path, name: &str, seed: u64, val_ratio: f64) -> Result<ImportedDataset> {
+pub fn import(
+    source: &Path,
+    project_dir: &Path,
+    name: &str,
+    seed: u64,
+    val_ratio: f64,
+) -> Result<ImportedDataset> {
     let meta = std::fs::metadata(source)?;
     if !meta.is_file() {
         return Err(AtomError::Invalid(format!(
@@ -417,7 +427,10 @@ pub fn write_text_dataset(dir: &Path, docs: &[String], name: &str) -> Result<Dat
 }
 
 pub fn dataset_files(project_dir: &Path) -> (PathBuf, PathBuf) {
-    (project_dir.join("dataset.txt"), project_dir.join("dataset-val.txt"))
+    (
+        project_dir.join("dataset.txt"),
+        project_dir.join("dataset-val.txt"),
+    )
 }
 
 #[cfg(test)]
@@ -446,7 +459,9 @@ mod tests {
 
     #[test]
     fn split_is_deterministic_and_never_empty() {
-        let docs: Vec<String> = (0..40).map(|i| format!("document number {i} with text")).collect();
+        let docs: Vec<String> = (0..40)
+            .map(|i| format!("document number {i} with text"))
+            .collect();
         let (a, av) = split_documents(&docs, 7, 0.2);
         let (b, bv) = split_documents(&docs, 7, 0.2);
         assert_eq!(a, b);
@@ -476,7 +491,11 @@ mod tests {
     fn import_writes_normalized_copy() {
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("data.txt");
-        std::fs::write(&src, "One two three.\n\nFour five six.\n\nSeven eight nine.".repeat(8)).unwrap();
+        std::fs::write(
+            &src,
+            "One two three.\n\nFour five six.\n\nSeven eight nine.".repeat(8),
+        )
+        .unwrap();
         let out = import(&src, &dir.path().join("proj"), "demo", 1, 0.2).unwrap();
         assert!(out.info.stats.documents >= 3);
         assert!(Path::new(&out.info.stored_path).exists());

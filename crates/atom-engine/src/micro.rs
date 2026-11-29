@@ -142,7 +142,11 @@ fn selection_from(spec_id: &str, req: &TrainRequest) -> Result<ArchSelection> {
     Ok(selection)
 }
 
-pub fn import_dataset(state: &AppState, project_id: &str, req: DatasetRequest) -> Result<MicroProject> {
+pub fn import_dataset(
+    state: &AppState,
+    project_id: &str,
+    req: DatasetRequest,
+) -> Result<MicroProject> {
     let mut project = state.inner.micro.get(project_id)?;
     let guard = state.guard();
     let source = guard.resolve_existing(&req.path)?;
@@ -163,7 +167,15 @@ pub fn import_dataset(state: &AppState, project_id: &str, req: DatasetRequest) -
     state.log(
         "info",
         "micro",
-        format!("imported dataset for {} ({} documents)", project.name, project.dataset.as_ref().map(|d| d.stats.documents).unwrap_or(0)),
+        format!(
+            "imported dataset for {} ({} documents)",
+            project.name,
+            project
+                .dataset
+                .as_ref()
+                .map(|d| d.stats.documents)
+                .unwrap_or(0)
+        ),
     );
     Ok(project)
 }
@@ -254,7 +266,9 @@ impl AppState {
                         .model_dir(&project_id)
                         .join(format!("{run_id}.atomlm"));
                     let saved = model.save(&path).and_then(|_| {
-                        std::fs::metadata(&path).map(|m| m.len()).map_err(Into::into)
+                        std::fs::metadata(&path)
+                            .map(|m| m.len())
+                            .map_err(Into::into)
                     });
                     let bytes = match saved {
                         Ok(bytes) => bytes,
@@ -334,7 +348,9 @@ impl AppState {
             AtomError::Conflict("export the model before building firmware".into())
         })?;
         if project.training.is_none() {
-            return Err(AtomError::Conflict("train a model before building firmware".into()));
+            return Err(AtomError::Conflict(
+                "train a model before building firmware".into(),
+            ));
         }
         if upload && !project.firmware.as_ref().map(|f| f.built).unwrap_or(false) {
             return Err(AtomError::Conflict(
@@ -347,8 +363,16 @@ impl AppState {
             ));
         }
         let (job_id, job) = self.inner.jobs.create(
-            if upload { JobKind::Deploy } else { JobKind::Export },
-            format!("{} {}", if upload { "Flash" } else { "Build firmware" }, project.name),
+            if upload {
+                JobKind::Deploy
+            } else {
+                JobKind::Export
+            },
+            format!(
+                "{} {}",
+                if upload { "Flash" } else { "Build firmware" },
+                project.name
+            ),
             json!({ "project_id": project_id, "target": target.id, "upload": upload }),
         );
         let state = self.clone();
@@ -371,14 +395,18 @@ impl AppState {
             let dir_for_block = dir.clone();
             let task = tokio::task::spawn_blocking(move || {
                 if upload {
-                    firmware::upload(&dir_for_block, || job_cancel.is_cancelled(), |line| {
-                        job_log.log("tool", line)
-                    })
+                    firmware::upload(
+                        &dir_for_block,
+                        || job_cancel.is_cancelled(),
+                        |line| job_log.log("tool", line),
+                    )
                     .map(|tail| (true, tail))
                 } else {
-                    firmware::build(&dir_for_block, || job_cancel.is_cancelled(), |line| {
-                        job_log.log("tool", line)
-                    })
+                    firmware::build(
+                        &dir_for_block,
+                        || job_cancel.is_cancelled(),
+                        |line| job_log.log("tool", line),
+                    )
                     .map(|report| (report.built, report.log_tail))
                 }
             })
@@ -401,19 +429,23 @@ impl AppState {
                             return;
                         }
                     };
-                    let mut report = project.firmware.clone().unwrap_or(atom_micro::FirmwareReport {
-                        dir: dir.display().to_string(),
-                        target_id: target_id.clone(),
-                        board: board.clone(),
-                        generated_at: chrono::Local::now().to_rfc3339(),
-                        built: false,
-                        build_tool: "platformio".into(),
-                        artifact_path: None,
-                        log_tail: Vec::new(),
-                        error: None,
-                        deployed: false,
-                        deployed_at: None,
-                    });
+                    let mut report =
+                        project
+                            .firmware
+                            .clone()
+                            .unwrap_or(atom_micro::FirmwareReport {
+                                dir: dir.display().to_string(),
+                                target_id: target_id.clone(),
+                                board: board.clone(),
+                                generated_at: chrono::Local::now().to_rfc3339(),
+                                built: false,
+                                build_tool: "platformio".into(),
+                                artifact_path: None,
+                                log_tail: Vec::new(),
+                                error: None,
+                                deployed: false,
+                                deployed_at: None,
+                            });
                     report.dir = dir.display().to_string();
                     report.target_id = target_id.clone();
                     report.board = board.clone();
@@ -498,7 +530,11 @@ impl AppState {
             let docs = match state.inner.micro.get(&project_id) {
                 Ok(p) => match p.dataset {
                     Some(_) => {
-                        let file = state.inner.micro.project_dir(&project_id).join("dataset.jsonl");
+                        let file = state
+                            .inner
+                            .micro
+                            .project_dir(&project_id)
+                            .join("dataset.jsonl");
                         std::fs::read_to_string(&file).unwrap_or_default()
                     }
                     None => String::new(),
@@ -518,7 +554,10 @@ impl AppState {
                 job.finish_err("the dataset has no usable prompt lines");
                 return;
             }
-            job.log("info", format!("labelling {} prompts with {}", prompts.len(), teacher_label));
+            job.log(
+                "info",
+                format!("labelling {} prompts with {}", prompts.len(), teacher_label),
+            );
             let started = std::time::Instant::now();
             let mut corpus: Vec<String> = Vec::new();
             let mut teacher_tokens = 0u64;
@@ -555,7 +594,12 @@ impl AppState {
                         corpus.push(format!("{}\n{}", prompt, completion.content.trim()));
                         job.log(
                             "teacher",
-                            format!("prompt {} → {} tokens in {} ms", index + 1, completion.completion_tokens, completion.total_ms),
+                            format!(
+                                "prompt {} → {} tokens in {} ms",
+                                index + 1,
+                                completion.completion_tokens,
+                                completion.total_ms
+                            ),
                         );
                     }
                     Err(e) => {
@@ -840,7 +884,11 @@ pub fn export_project(state: &AppState, project_id: &str) -> Result<atom_micro::
     Ok(report)
 }
 
-pub fn infer_project(state: &AppState, project_id: &str, req: InferRequest) -> Result<InferResponse> {
+pub fn infer_project(
+    state: &AppState,
+    project_id: &str,
+    req: InferRequest,
+) -> Result<InferResponse> {
     let project = state.inner.micro.get(project_id)?;
     let training = project
         .training
@@ -848,7 +896,12 @@ pub fn infer_project(state: &AppState, project_id: &str, req: InferRequest) -> R
         .ok_or_else(|| AtomError::Conflict("train a model before running inference".into()))?;
     let model = ByteMlp::load(std::path::Path::new(&training.model_path))?;
     let started = std::time::Instant::now();
-    let output = model.generate(req.prompt.as_bytes(), req.max_tokens as usize, req.temperature, 12345);
+    let output = model.generate(
+        req.prompt.as_bytes(),
+        req.max_tokens as usize,
+        req.temperature,
+        12345,
+    );
     let elapsed = started.elapsed();
     let bytes = output.len() as u32;
     Ok(InferResponse {
@@ -882,7 +935,7 @@ pub fn import_benchmarks(
 
 pub fn overview(state: &AppState) -> serde_json::Value {
     let projects = state.inner.micro.list();
-    let storage = dir_bytes(&state.inner.micro.root());
+    let storage = dir_bytes(state.inner.micro.root());
     let trained = projects.iter().filter(|p| p.params.is_some()).count();
     let quantized = projects.iter().filter(|p| p.quant_format.is_some()).count();
     let deployed = projects.iter().filter(|p| p.firmware_built).count();
@@ -901,7 +954,9 @@ pub fn overview(state: &AppState) -> serde_json::Value {
 
 fn dir_bytes(path: &std::path::Path) -> u64 {
     let mut total = 0u64;
-    let Ok(entries) = std::fs::read_dir(path) else { return 0 };
+    let Ok(entries) = std::fs::read_dir(path) else {
+        return 0;
+    };
     for entry in entries.flatten() {
         let Ok(meta) = entry.metadata() else { continue };
         if meta.is_dir() {
@@ -912,4 +967,3 @@ fn dir_bytes(path: &std::path::Path) -> u64 {
     }
     total
 }
-

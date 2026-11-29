@@ -10,14 +10,14 @@ use atom_inference::{
 };
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::mpsc;
 
-static ENV: Mutex<()> = Mutex::new(());
+static ENV: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-fn env_lock() -> MutexGuard<'static, ()> {
-    ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+async fn env_lock() -> tokio::sync::MutexGuard<'static, ()> {
+    ENV.lock().await
 }
 
 fn stub() -> PathBuf {
@@ -26,8 +26,11 @@ fn stub() -> PathBuf {
 
 fn model_file(dir: &std::path::Path) -> String {
     let path = dir.join("model.gguf");
-    std::fs::write(&path, atom_models::gguf::fixture::tiny_model(atom_models::quant::GGML_TYPE_Q4_K))
-        .unwrap();
+    std::fs::write(
+        &path,
+        atom_models::gguf::fixture::tiny_model(atom_models::quant::GGML_TYPE_Q4_K),
+    )
+    .unwrap();
     path.display().to_string()
 }
 
@@ -84,7 +87,7 @@ async fn collect(rx: &mut mpsc::Receiver<ChatEvent>) -> Vec<ChatEvent> {
 
 #[tokio::test]
 async fn load_is_measured_and_the_server_answers_health_and_props() {
-    let _guard = env_lock();
+    let _guard = env_lock().await;
     std::env::set_var("ATOM_STUB_LOAD_MS", "300");
     let dir = tempfile::tempdir().unwrap();
     let model = model_file(dir.path());
@@ -100,7 +103,10 @@ async fn load_is_measured_and_the_server_answers_health_and_props() {
         "load_ms {} should reflect the 300 ms stub startup",
         runtime.info.load_ms
     );
-    assert!(runtime.info.load_ms <= wall_ms + 50, "load_ms cannot exceed wall time");
+    assert!(
+        runtime.info.load_ms <= wall_ms + 50,
+        "load_ms cannot exceed wall time"
+    );
     assert_eq!(runtime.info.backend_version.as_deref(), Some("stub-0000"));
     assert!(runtime.info.pid > 0, "a real child pid is recorded");
 
@@ -112,7 +118,7 @@ async fn load_is_measured_and_the_server_answers_health_and_props() {
 
 #[tokio::test]
 async fn streaming_reports_ttft_tokens_usage_and_throughput() {
-    let _guard = env_lock();
+    let _guard = env_lock().await;
     std::env::set_var("ATOM_STUB_TOKENS", "4");
     std::env::set_var("ATOM_STUB_DELAY_MS", "20");
     let dir = tempfile::tempdir().unwrap();
@@ -128,7 +134,10 @@ async fn streaming_reports_ttft_tokens_usage_and_throughput() {
 
     let first_ttft = match events.first().expect("stream produced events") {
         ChatEvent::FirstToken { ttft_ms } => {
-            assert!(*ttft_ms < 2_000, "ttft should be a real elapsed measurement: {ttft_ms}");
+            assert!(
+                *ttft_ms < 2_000,
+                "ttft should be a real elapsed measurement: {ttft_ms}"
+            );
             *ttft_ms
         }
         other => panic!("first event should be FirstToken, got {other:?}"),
@@ -154,9 +163,18 @@ async fn streaming_reports_ttft_tokens_usage_and_throughput() {
             ..
         } => {
             assert_eq!(*completion_tokens, 4);
-            assert!(*tokens_per_second > 0.0, "throughput must be computed from measurement");
-            assert_eq!(*ttft_ms, first_ttft, "Done repeats the measured first-token latency");
-            assert!(!tokens_estimated, "usage came from the server, so no estimate is used");
+            assert!(
+                *tokens_per_second > 0.0,
+                "throughput must be computed from measurement"
+            );
+            assert_eq!(
+                *ttft_ms, first_ttft,
+                "Done repeats the measured first-token latency"
+            );
+            assert!(
+                !tokens_estimated,
+                "usage came from the server, so no estimate is used"
+            );
             let usage = usage.as_ref().expect("usage block is parsed");
             assert_eq!(usage.completion_tokens, 4);
             assert!(usage.prompt_tokens > 0);
@@ -171,7 +189,7 @@ async fn streaming_reports_ttft_tokens_usage_and_throughput() {
 
 #[tokio::test]
 async fn cancellation_mid_stream_reports_partial_token_count() {
-    let _guard = env_lock();
+    let _guard = env_lock().await;
     std::env::set_var("ATOM_STUB_TOKENS", "40");
     std::env::set_var("ATOM_STUB_DELAY_MS", "50");
     let dir = tempfile::tempdir().unwrap();
@@ -214,7 +232,7 @@ async fn cancellation_mid_stream_reports_partial_token_count() {
 
 #[tokio::test]
 async fn http_error_is_surfaced_not_swallowed() {
-    let _guard = env_lock();
+    let _guard = env_lock().await;
     std::env::set_var("ATOM_STUB_HTTP_ERROR", "1");
     let dir = tempfile::tempdir().unwrap();
     let model = model_file(dir.path());

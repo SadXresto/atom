@@ -12,13 +12,12 @@ use atom_models::gguf::fixture::tiny_model;
 use atom_models::quant::{GGML_TYPE_F16, GGML_TYPE_Q4_K};
 use atom_models::ModelKind;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
-static ENV: Mutex<()> = Mutex::new(());
+static ENV: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-fn env_lock() -> MutexGuard<'static, ()> {
-    ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+async fn env_lock() -> tokio::sync::MutexGuard<'static, ()> {
+    ENV.lock().await
 }
 
 /// Engine configured to use the stub binaries, with a writable `incoming` root.
@@ -28,8 +27,16 @@ fn state_with_stubs(dir: &Path) -> (AppState, PathBuf) {
     let paths = atom_core::Paths::from_root(dir.to_path_buf());
     let mut config = atom_core::AtomConfig::load(&paths).unwrap();
     config.model_roots.push(incoming.display().to_string());
-    config.llama_quantize_path = Some(atom_teststubs::bin("stub-llama-quantize").display().to_string());
-    config.llama_server_path = Some(atom_teststubs::bin("stub-llama-server").display().to_string());
+    config.llama_quantize_path = Some(
+        atom_teststubs::bin("stub-llama-quantize")
+            .display()
+            .to_string(),
+    );
+    config.llama_server_path = Some(
+        atom_teststubs::bin("stub-llama-server")
+            .display()
+            .to_string(),
+    );
     config.save(&paths).unwrap();
     (AppState::new(paths).expect("engine starts"), incoming)
 }
@@ -59,7 +66,12 @@ async fn import_padded_model(state: &AppState, incoming: &Path) -> atom_models::
         })
         .expect("import starts");
     let job = wait(state, &job_id).await;
-    assert_eq!(job.status, atom_core::JobStatus::Succeeded, "{:?}", job.error);
+    assert_eq!(
+        job.status,
+        atom_core::JobStatus::Succeeded,
+        "{:?}",
+        job.error
+    );
     state.models().into_iter().next().expect("model indexed")
 }
 
@@ -71,7 +83,7 @@ fn write_quantized_template(dir: &Path) -> PathBuf {
 
 #[tokio::test]
 async fn quantization_end_to_end_validates_and_indexes_a_new_model() {
-    let _guard = env_lock();
+    let _guard = env_lock().await;
     let dir = tempfile::tempdir().unwrap();
     let (state, incoming) = state_with_stubs(dir.path());
     assert!(state.tool().available, "stub llama-quantize is detected");
@@ -98,7 +110,12 @@ async fn quantization_end_to_end_validates_and_indexes_a_new_model() {
         })
         .expect("quantize starts with the stub tool");
     let job = wait(&state, &job_id).await;
-    assert_eq!(job.status, atom_core::JobStatus::Succeeded, "{:?}", job.error);
+    assert_eq!(
+        job.status,
+        atom_core::JobStatus::Succeeded,
+        "{:?}",
+        job.error
+    );
 
     // The library now holds the source plus a new compressed variant.
     let models = state.models();
@@ -134,22 +151,43 @@ async fn quantization_end_to_end_validates_and_indexes_a_new_model() {
     );
 
     // Validation is reported per check and every required check passed.
-    let validation = job.result.as_ref().and_then(|r| r.get("validation")).expect("validation report");
+    let validation = job
+        .result
+        .as_ref()
+        .and_then(|r| r.get("validation"))
+        .expect("validation report");
     assert_eq!(validation["ok"], serde_json::json!(true));
     let checks = validation["checks"].as_array().unwrap();
-    assert!(checks.iter().any(|c| c["name"] == "output is a readable GGUF" && c["passed"] == true));
-    assert!(checks.iter().any(|c| c["name"] == "tensor count matches source" && c["passed"] == true));
-    assert!(checks.iter().any(|c| c["name"] == "output checksum recorded" && c["passed"] == true));
+    assert!(checks
+        .iter()
+        .any(|c| c["name"] == "output is a readable GGUF" && c["passed"] == true));
+    assert!(checks
+        .iter()
+        .any(|c| c["name"] == "tensor count matches source" && c["passed"] == true));
+    assert!(checks
+        .iter()
+        .any(|c| c["name"] == "output checksum recorded" && c["passed"] == true));
 
     // A run log is written next to the output, and the source is byte-identical.
-    let log_path = job.result.as_ref().and_then(|r| r.get("log_path")).and_then(|v| v.as_str());
-    assert!(log_path.map(|p| Path::new(p).is_file()).unwrap_or(false), "run log exists");
-    assert_eq!(std::fs::read(&source.path).unwrap(), source_before, "source untouched");
+    let log_path = job
+        .result
+        .as_ref()
+        .and_then(|r| r.get("log_path"))
+        .and_then(|v| v.as_str());
+    assert!(
+        log_path.map(|p| Path::new(p).is_file()).unwrap_or(false),
+        "run log exists"
+    );
+    assert_eq!(
+        std::fs::read(&source.path).unwrap(),
+        source_before,
+        "source untouched"
+    );
 }
 
 #[tokio::test]
 async fn invalid_tool_output_is_rejected_and_never_enters_the_library() {
-    let _guard = env_lock();
+    let _guard = env_lock().await;
     let dir = tempfile::tempdir().unwrap();
     let (state, incoming) = state_with_stubs(dir.path());
     let source = import_padded_model(&state, &incoming).await;
@@ -170,7 +208,10 @@ async fn invalid_tool_output_is_rejected_and_never_enters_the_library() {
 
     assert_eq!(job.status, atom_core::JobStatus::Failed);
     let error = job.error.unwrap_or_default();
-    assert!(error.contains("failed validation"), "unexpected error: {error}");
+    assert!(
+        error.contains("failed validation"),
+        "unexpected error: {error}"
+    );
     assert_eq!(state.models().len(), 1, "nothing is added to the library");
 
     // Neither the bogus output nor its run log is left behind as if it worked.
@@ -178,7 +219,10 @@ async fn invalid_tool_output_is_rejected_and_never_enters_the_library() {
     let leftovers: Vec<PathBuf> = std::fs::read_dir(&outputs)
         .map(|d| d.flatten().map(|e| e.path()).collect())
         .unwrap_or_default();
-    assert!(leftovers.is_empty(), "compressed dir should be empty, found {leftovers:?}");
+    assert!(
+        leftovers.is_empty(),
+        "compressed dir should be empty, found {leftovers:?}"
+    );
     assert!(Path::new(&source.path).is_file());
 
     std::env::remove_var("ATOM_STUB_GGUF");
@@ -186,7 +230,7 @@ async fn invalid_tool_output_is_rejected_and_never_enters_the_library() {
 
 #[tokio::test]
 async fn runtime_load_streams_real_tokens_and_unloads() {
-    let _guard = env_lock();
+    let _guard = env_lock().await;
     std::env::set_var("ATOM_STUB_TOKENS", "8");
     std::env::set_var("ATOM_STUB_DELAY_MS", "15");
     std::env::set_var("ATOM_STUB_LOAD_MS", "120");
@@ -211,7 +255,10 @@ async fn runtime_load_streams_real_tokens_and_unloads() {
         .await
         .expect("stub server loads");
     assert!(loaded.status.loaded);
-    assert!(loaded.status.load_ms.unwrap_or(0) >= 100, "load time is measured");
+    assert!(
+        loaded.status.load_ms.unwrap_or(0) >= 100,
+        "load time is measured"
+    );
     assert_eq!(loaded.status.backend_version.as_deref(), Some("stub-0000"));
     let pid = loaded.status.pid.expect("pid recorded");
 
@@ -235,7 +282,9 @@ async fn runtime_load_streams_real_tokens_and_unloads() {
     while let Some(event) = rx.recv().await {
         match event {
             atom_inference::ChatEvent::Delta { text: delta } => text.push_str(&delta),
-            atom_inference::ChatEvent::Done { completion_tokens, .. } => {
+            atom_inference::ChatEvent::Done {
+                completion_tokens, ..
+            } => {
                 assert_eq!(completion_tokens, 8);
                 done = true;
             }
@@ -257,26 +306,37 @@ async fn runtime_load_streams_real_tokens_and_unloads() {
     }
     let stats = stats.expect("last inference is recorded");
     assert!(stats.tokens_per_second > 0.0);
-    let chats = state.inner.chats.read().unwrap();
-    let convo = chats.first().expect("conversation saved");
-    assert!(convo.messages.iter().any(|m| m.role == "assistant" && !m.content.is_empty()));
-    drop(chats);
+    {
+        let chats = state.inner.chats.read().unwrap();
+        let convo = chats.first().expect("conversation saved");
+        assert!(convo
+            .messages
+            .iter()
+            .any(|m| m.role == "assistant" && !m.content.is_empty()));
+    }
 
     state.unload_model().await.expect("unload reaps the child");
     let status = state.runtime_status().await;
     assert!(!status.loaded);
     if cfg!(target_os = "linux") {
-        assert!(!Path::new(&format!("/proc/{pid}")).exists(), "child process is gone");
+        assert!(
+            !Path::new(&format!("/proc/{pid}")).exists(),
+            "child process is gone"
+        );
     }
 
-    for key in ["ATOM_STUB_TOKENS", "ATOM_STUB_DELAY_MS", "ATOM_STUB_LOAD_MS"] {
+    for key in [
+        "ATOM_STUB_TOKENS",
+        "ATOM_STUB_DELAY_MS",
+        "ATOM_STUB_LOAD_MS",
+    ] {
         std::env::remove_var(key);
     }
 }
 
 #[tokio::test]
 async fn engine_chat_cancellation_keeps_partial_text_and_marks_it() {
-    let _guard = env_lock();
+    let _guard = env_lock().await;
     std::env::set_var("ATOM_STUB_TOKENS", "80");
     std::env::set_var("ATOM_STUB_DELAY_MS", "30");
     let dir = tempfile::tempdir().unwrap();
@@ -338,16 +398,20 @@ async fn engine_chat_cancellation_keeps_partial_text_and_marks_it() {
     // The engine keeps the partial answer but marks it, and records no metrics.
     let mut marked = false;
     for _ in 0..100 {
-        let chats = state.inner.chats.read().unwrap();
-        if let Some(convo) = chats.first() {
-            if let Some(last) = convo.messages.last() {
-                if last.role == "assistant" && last.content.ends_with('…') {
-                    marked = true;
-                    assert!(convo.metrics.is_empty(), "cancelled runs record no throughput");
+        {
+            let chats = state.inner.chats.read().unwrap();
+            if let Some(convo) = chats.first() {
+                if let Some(last) = convo.messages.last() {
+                    if last.role == "assistant" && last.content.ends_with('…') {
+                        marked = true;
+                        assert!(
+                            convo.metrics.is_empty(),
+                            "cancelled runs record no throughput"
+                        );
+                    }
                 }
             }
         }
-        drop(chats);
         if marked {
             break;
         }

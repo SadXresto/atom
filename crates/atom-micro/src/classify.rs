@@ -100,8 +100,11 @@ pub fn parse_csv(raw: &str) -> Result<Vec<Vec<String>>> {
 
 fn is_missing(value: &str) -> bool {
     let v = value.trim();
-    v.is_empty() || v.eq_ignore_ascii_case("na") || v.eq_ignore_ascii_case("n/a")
-        || v.eq_ignore_ascii_case("null") || v.eq_ignore_ascii_case("nan")
+    v.is_empty()
+        || v.eq_ignore_ascii_case("na")
+        || v.eq_ignore_ascii_case("n/a")
+        || v.eq_ignore_ascii_case("null")
+        || v.eq_ignore_ascii_case("nan")
         || v == "?"
 }
 
@@ -149,7 +152,10 @@ pub struct ParsedCsv {
 pub fn profile_csv(path: &Path) -> Result<ParsedCsv> {
     let meta = std::fs::metadata(path)?;
     if !meta.is_file() {
-        return Err(AtomError::Invalid(format!("{} is not a file", path.display())));
+        return Err(AtomError::Invalid(format!(
+            "{} is not a file",
+            path.display()
+        )));
     }
     if meta.len() > MAX_CSV_BYTES {
         return Err(AtomError::Invalid(format!(
@@ -212,7 +218,9 @@ pub fn profile_csv(path: &Path) -> Result<ParsedCsv> {
         rows.push(record);
     }
     if malformed > 3 {
-        warnings.push(format!("{malformed} rows were skipped for a field-count mismatch"));
+        warnings.push(format!(
+            "{malformed} rows were skipped for a field-count mismatch"
+        ));
     }
     if truncated {
         warnings.push(format!(
@@ -372,12 +380,18 @@ pub fn save_model(model: &ClassifierModel, path: &Path) -> Result<u64> {
 }
 
 pub fn load_model(path: &Path) -> Result<ClassifierModel> {
-    let raw = std::fs::read_to_string(path)
-        .map_err(|_| AtomError::NotFound(format!("classifier checkpoint {} is missing", path.display())))?;
+    let raw = std::fs::read_to_string(path).map_err(|_| {
+        AtomError::NotFound(format!(
+            "classifier checkpoint {} is missing",
+            path.display()
+        ))
+    })?;
     let model: ClassifierModel = serde_json::from_str(&raw)
         .map_err(|e| AtomError::Parse(format!("classifier checkpoint is invalid: {e}")))?;
     if model.magic != "ATOMCL1" {
-        return Err(AtomError::Parse("classifier checkpoint has the wrong magic".into()));
+        return Err(AtomError::Parse(
+            "classifier checkpoint has the wrong magic".into(),
+        ));
     }
     Ok(model)
 }
@@ -669,7 +683,9 @@ pub fn build_design(
     spec: &ClassifierSpec,
 ) -> Result<Design> {
     if spec.features.is_empty() {
-        return Err(AtomError::Invalid("select at least one input feature".into()));
+        return Err(AtomError::Invalid(
+            "select at least one input feature".into(),
+        ));
     }
     if spec.features.len() > MAX_FEATURE_COLUMNS {
         return Err(AtomError::Invalid(format!(
@@ -780,11 +796,8 @@ pub fn build_design(
         if is_numeric {
             let values: Vec<f64> = present.iter().filter_map(|v| parse_number(v)).collect();
             let mean = values.iter().sum::<f64>() / values.len() as f64;
-            let variance = values
-                .iter()
-                .map(|v| (v - mean) * (v - mean))
-                .sum::<f64>()
-                / values.len() as f64;
+            let variance =
+                values.iter().map(|v| (v - mean) * (v - mean)).sum::<f64>() / values.len() as f64;
             let std = variance.sqrt().max(1e-6);
             encodings.push(FeatureEncoding::Numeric {
                 column: name.clone(),
@@ -978,7 +991,9 @@ pub fn train_classifier(
     let classes = design.labels.len();
     let features = design.x.first().map(|r| r.len()).unwrap_or(0);
     if features == 0 {
-        return Err(AtomError::Invalid("the design matrix has no features".into()));
+        return Err(AtomError::Invalid(
+            "the design matrix has no features".into(),
+        ));
     }
     let mut rng = Rng::new(settings.seed);
     let mut w = vec![vec![0f32; features]; classes];
@@ -1133,12 +1148,7 @@ pub fn predict(model: &ClassifierModel, row: &[f32]) -> usize {
     best
 }
 
-fn evaluate_weights(
-    w: &[Vec<f32>],
-    b: &[f32],
-    design: &Design,
-    index: &[usize],
-) -> EvalMetrics {
+fn evaluate_weights(w: &[Vec<f32>], b: &[f32], design: &Design, index: &[usize]) -> EvalMetrics {
     let classes = design.labels.len();
     let mut confusion = vec![vec![0u64; classes]; classes];
     let mut log_loss = 0f64;
@@ -1165,8 +1175,8 @@ fn evaluate_weights(
     }
     let samples = index.len();
     let mut correct = 0u64;
-    for class in 0..classes {
-        correct += confusion[class][class];
+    for (class, row) in confusion.iter().enumerate() {
+        correct += row[class];
     }
     let accuracy = if samples > 0 {
         correct as f64 / samples as f64
@@ -1257,7 +1267,9 @@ pub fn export_classifier(
     let reloaded: ClassifierModel =
         serde_json::from_str(&std::fs::read_to_string(dir.join("classifier.json"))?)?;
     if reloaded.magic != "ATOMCL1" {
-        return Err(AtomError::Parse("exported classifier has the wrong magic".into()));
+        return Err(AtomError::Parse(
+            "exported classifier has the wrong magic".into(),
+        ));
     }
     if reloaded.weights.len() != model.weights.len()
         || reloaded.biases.len() != model.biases.len()
@@ -1351,7 +1363,9 @@ fn compile_check(dir: &Path) -> Option<String> {
         .arg(&output)
         .arg(dir.join("classifier.c"))
         .arg("-lm");
-    let result = atom_core::process::hide_console(&mut compile_cmd).output().ok()?;
+    let result = atom_core::process::hide_console(&mut compile_cmd)
+        .output()
+        .ok()?;
     if !result.status.success() {
         let stderr = String::from_utf8_lossy(&result.stderr);
         return Some(format!(
@@ -1361,7 +1375,9 @@ fn compile_check(dir: &Path) -> Option<String> {
         ));
     }
     let mut run_cmd = std::process::Command::new(&output);
-    let run = atom_core::process::hide_console(&mut run_cmd).output().ok()?;
+    let run = atom_core::process::hide_console(&mut run_cmd)
+        .output()
+        .ok()?;
     let _ = std::fs::remove_file(&output);
     let stdout = String::from_utf8_lossy(&run.stdout).trim().to_string();
     Some(format!(
@@ -1392,10 +1408,20 @@ fn render_header(model: &ClassifierModel) -> String {
     out.push_str("#define ATOM_CLASSIFIER_CLASSES ");
     out.push_str(&model.labels.len().to_string());
     out.push_str("\n#define ATOM_CLASSIFIER_FEATURES ");
-    out.push_str(&model.weights.first().map(|r| r.len()).unwrap_or(0).to_string());
+    out.push_str(
+        &model
+            .weights
+            .first()
+            .map(|r| r.len())
+            .unwrap_or(0)
+            .to_string(),
+    );
     out.push_str("\n\nstatic const char *ATOM_CLASSIFIER_LABELS[ATOM_CLASSIFIER_CLASSES] = {\n");
     for label in &model.labels {
-        out.push_str(&format!("    \"{}\",\n", label.replace('\\', "\\\\").replace('"', "\\\"")));
+        out.push_str(&format!(
+            "    \"{}\",\n",
+            label.replace('\\', "\\\\").replace('"', "\\\"")
+        ));
     }
     out.push_str("};\n\nstatic const float ATOM_CLASSIFIER_W[ATOM_CLASSIFIER_CLASSES][ATOM_CLASSIFIER_FEATURES] = {\n");
     for row in &model.weights {
@@ -1419,7 +1445,11 @@ fn render_header(model: &ClassifierModel) -> String {
     out
 }
 
-fn render_self_test_c(model: &ClassifierModel, data: &ClassifierData, report: &ClassifierReport) -> String {
+fn render_self_test_c(
+    model: &ClassifierModel,
+    data: &ClassifierData,
+    report: &ClassifierReport,
+) -> String {
     let row = data
         .test_index
         .first()
@@ -1474,7 +1504,9 @@ fn render_readme(model: &ClassifierModel, report: &ClassifierReport) -> String {
     out.push_str("\n## Feature encoding\n\nFeatures must be produced in this order:\n\n");
     for encoding in &model.encodings {
         match encoding {
-            FeatureEncoding::Numeric { column, mean, std, .. } => out.push_str(&format!(
+            FeatureEncoding::Numeric {
+                column, mean, std, ..
+            } => out.push_str(&format!(
                 "* `{column}` numeric: `(x - {mean:.6}) / {std:.6}`\n"
             )),
             FeatureEncoding::Categorical {
@@ -1489,8 +1521,10 @@ fn render_readme(model: &ClassifierModel, report: &ClassifierReport) -> String {
         }
     }
     out.push_str("\n## Files\n\n* `classifier.json` — portable weights and encodings\n* `model.h` — C arrays with the same weights\n* `classifier.c` — self-test compiled and executed when a C compiler is present\n* `manifest.json` — SHA-256 of every artifact and the measured metrics\n\n");
-    out.push_str("No claim is made that this model fits a specific microcontroller. Run the memory plan \
-                  step in ATOM before flashing.\n");
+    out.push_str(
+        "No claim is made that this model fits a specific microcontroller. Run the memory plan \
+                  step in ATOM before flashing.\n",
+    );
     out
 }
 
@@ -1590,10 +1624,14 @@ mod tests {
             "test accuracy {}",
             outcome.report.test.accuracy
         );
-        assert_eq!(outcome.report.test.confusion.len(), outcome.report.labels.len());
+        assert_eq!(
+            outcome.report.test.confusion.len(),
+            outcome.report.labels.len()
+        );
         assert!(outcome.report.parameters > 0);
         let export_dir = dir.path().join("export");
-        let export = export_classifier(&export_dir, &data, &outcome.model, &outcome.report).unwrap();
+        let export =
+            export_classifier(&export_dir, &data, &outcome.model, &outcome.report).unwrap();
         assert!(Path::new(&export.manifest_path).exists());
         assert!(export.total_bytes > 0);
         assert_eq!(export.files.len(), 4);
@@ -1621,13 +1659,20 @@ mod tests {
         // Every row belongs to exactly one split, and the membership byte is
         // the same assignment the index vectors expose.
         let mut seen = vec![0u8; data.design.x.len()];
-        for (role, indexes) in [(0u8, &split.train), (1u8, &split.validation), (2u8, &split.test)] {
+        for (role, indexes) in [
+            (0u8, &split.train),
+            (1u8, &split.validation),
+            (2u8, &split.test),
+        ] {
             for index in indexes {
                 assert_eq!(split.membership[*index], role);
                 seen[*index] += 1;
             }
         }
-        assert!(seen.iter().all(|count| *count == 1), "a row was assigned twice or not at all");
+        assert!(
+            seen.iter().all(|count| *count == 1),
+            "a row was assigned twice or not at all"
+        );
 
         // Duplicate rows always share one split role.
         let mut roles: BTreeMap<u64, u8> = BTreeMap::new();
@@ -1657,11 +1702,14 @@ mod tests {
             seed: 1,
         };
         let (_, data) = prepare(&path, &spec).unwrap();
-        let outcome = train_classifier(&data, &TrainSettings::default(), |_, _| {}, || false).unwrap();
+        let outcome =
+            train_classifier(&data, &TrainSettings::default(), |_, _| {}, || false).unwrap();
         let metrics = &outcome.report.test;
         let total: u64 = metrics.confusion.iter().flat_map(|r| r.iter()).sum();
         assert_eq!(total as usize, metrics.samples);
-        let correct: u64 = (0..metrics.confusion.len()).map(|i| metrics.confusion[i][i]).sum();
+        let correct: u64 = (0..metrics.confusion.len())
+            .map(|i| metrics.confusion[i][i])
+            .sum();
         assert!((metrics.accuracy - correct as f64 / total as f64).abs() < 1e-12);
     }
 
@@ -1669,7 +1717,7 @@ mod tests {
     fn invalid_specs_are_rejected() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("data.csv");
-        std::fs::write(&path, "a,y\n1,x\n2,y\n" ).unwrap();
+        std::fs::write(&path, "a,y\n1,x\n2,y\n").unwrap();
         let missing_column = ClassifierSpec {
             features: vec!["nope".into()],
             target: "y".into(),

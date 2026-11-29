@@ -184,7 +184,7 @@ impl GgufFile {
             *acc.entry(t.ggml_type).or_default() += t.elements();
         }
         let mut v: Vec<(u32, u64)> = acc.into_iter().collect();
-        v.sort_by(|a, b| b.1.cmp(&a.1));
+        v.sort_by_key(|a| std::cmp::Reverse(a.1));
         v
     }
 }
@@ -216,7 +216,9 @@ fn read_u64<R: Read>(r: &mut R) -> Result<u64> {
 fn read_string<R: Read>(r: &mut R) -> Result<String> {
     let len = read_u64(r)?;
     if len > MAX_STRING {
-        return Err(err(format!("metadata string length {len} exceeds the safety limit")));
+        return Err(err(format!(
+            "metadata string length {len} exceeds the safety limit"
+        )));
     }
     let mut buf = vec![0u8; len as usize];
     r.read_exact(&mut buf)?;
@@ -241,7 +243,9 @@ fn read_value<R: Read>(r: &mut R, vtype: u32, depth: usize) -> Result<GgufValue>
             let elem_type = read_u32(r)?;
             let count = read_u64(r)?;
             if count > MAX_COUNT {
-                return Err(err(format!("metadata array of {count} elements exceeds the safety limit")));
+                return Err(err(format!(
+                    "metadata array of {count} elements exceeds the safety limit"
+                )));
             }
             let mut items = Vec::with_capacity(count.min(4096) as usize);
             for _ in 0..count {
@@ -263,12 +267,16 @@ fn parse<R: Read>(r: &mut R) -> Result<GgufFile> {
     }
     let version = read_u32(r)?;
     if !(1..=3).contains(&version) {
-        return Err(err(format!("unsupported GGUF version {version} (ATOM reads versions 1-3)")));
+        return Err(err(format!(
+            "unsupported GGUF version {version} (ATOM reads versions 1-3)"
+        )));
     }
     let tensor_count = read_u64(r)?;
     let kv_count = read_u64(r)?;
     if tensor_count > MAX_COUNT || kv_count > MAX_COUNT {
-        return Err(err("GGUF header declares an implausible tensor/metadata count"));
+        return Err(err(
+            "GGUF header declares an implausible tensor/metadata count",
+        ));
     }
 
     let mut metadata = Vec::with_capacity(kv_count.min(2048) as usize);
@@ -295,7 +303,12 @@ fn parse<R: Read>(r: &mut R) -> Result<GgufFile> {
         }
         let ggml_type = read_u32(r)?;
         let offset = read_u64(r)?;
-        tensors.push(TensorInfo { name, dims, ggml_type, offset });
+        tensors.push(TensorInfo {
+            name,
+            dims,
+            ggml_type,
+            offset,
+        });
     }
 
     let alignment = metadata
@@ -317,7 +330,14 @@ fn parse<R: Read>(r: &mut R) -> Result<GgufFile> {
         .sum::<u64>();
     let data_offset = consumed.div_ceil(alignment) * alignment;
 
-    Ok(GgufFile { version, metadata, tensors, alignment, data_offset, file_len: 0 })
+    Ok(GgufFile {
+        version,
+        metadata,
+        tensors,
+        alignment,
+        data_offset,
+        file_len: 0,
+    })
 }
 
 /// Serialized size of a metadata value, used to locate the tensor data section.
@@ -346,9 +366,21 @@ pub mod fixture {
 
     impl Builder {
         pub fn new() -> Self {
-            Builder { buf: Vec::new(), metadata: Vec::new(), tensors: Vec::new() }
+            Builder {
+                buf: Vec::new(),
+                metadata: Vec::new(),
+                tensors: Vec::new(),
+            }
         }
+    }
 
+    impl Default for Builder {
+        fn default() -> Self {
+            Self::new()
+        }
+    }
+
+    impl Builder {
         fn u32v(&mut self, v: u32) {
             self.buf.extend_from_slice(&v.to_le_bytes());
         }
@@ -431,7 +463,7 @@ pub mod fixture {
             while out.len() % 32 != 0 {
                 out.push(0);
             }
-            out.extend_from_slice(&vec![0u8; 64]);
+            out.extend_from_slice(&[0u8; 64]);
             out
         }
     }
@@ -508,7 +540,7 @@ mod tests {
         let bytes = tiny_model(GGML_TYPE_F16);
         let mut cur = std::io::Cursor::new(bytes);
         let gguf = parse(&mut cur).unwrap();
-        let summary = crate::summary::ModelSummary::from_gguf(&gguf, GGML_TYPE_F16 as u32);
+        let summary = crate::summary::ModelSummary::from_gguf(&gguf, GGML_TYPE_F16);
         assert_eq!(summary.architecture.as_deref(), Some("llama"));
         assert_eq!(summary.tensor_count, 4);
         assert_eq!(summary.parameter_count, 64 * 3 + 64 * 64 + 32 * 64 + 64 * 3);
