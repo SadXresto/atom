@@ -48,7 +48,8 @@ impl From<serde_json::Error> for ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        let status = StatusCode::from_u16(self.0.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+        let status =
+            StatusCode::from_u16(self.0.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
         (status, Json(self.0)).into_response()
     }
 }
@@ -94,7 +95,11 @@ mod embedded {
 
     pub async fn serve(uri: Uri) -> Response {
         let requested = uri.path().trim_start_matches('/');
-        let requested = if requested.is_empty() { "index.html" } else { requested };
+        let requested = if requested.is_empty() {
+            "index.html"
+        } else {
+            requested
+        };
         let file = DIST.get_file(requested).or_else(|| {
             if std::path::Path::new(requested).extension().is_none() {
                 DIST.get_file("index.html")
@@ -105,7 +110,11 @@ mod embedded {
         match file {
             Some(file) => {
                 let path = file.path().to_string_lossy().to_string();
-                ([(header::CONTENT_TYPE, content_type(&path))], file.contents()).into_response()
+                (
+                    [(header::CONTENT_TYPE, content_type(&path))],
+                    file.contents(),
+                )
+                    .into_response()
             }
             None => (StatusCode::NOT_FOUND, "asset not found").into_response(),
         }
@@ -142,10 +151,16 @@ pub fn router(state: AppState) -> Router {
         .route("/chat", post(chat))
         .route("/chat/cancel", post(cancel_chat))
         .route("/conversations", get(list_conversations))
-        .route("/conversations/{id}", get(get_conversation).delete(delete_conversation))
+        .route(
+            "/conversations/{id}",
+            get(get_conversation).delete(delete_conversation),
+        )
         .route("/conversations/{id}/export", get(export_conversation))
         .route("/comparisons", get(list_comparisons).post(start_comparison))
-        .route("/comparisons/{id}", get(get_comparison).delete(delete_comparison))
+        .route(
+            "/comparisons/{id}",
+            get(get_comparison).delete(delete_comparison),
+        )
         .route("/comparisons/{id}/report", get(comparison_report))
         .route("/bench/suites", get(bench_suites))
         .merge(micro::router())
@@ -203,7 +218,8 @@ async fn overview(State(state): State<AppState>) -> ApiResult<Json<Value>> {
         .take(6)
         .map(|j| serde_json::to_value(j).unwrap_or(Value::Null))
         .collect();
-    let comparisons: Vec<ComparisonSummary> = state.inner.comparisons.list().into_iter().take(3).collect();
+    let comparisons: Vec<ComparisonSummary> =
+        state.inner.comparisons.list().into_iter().take(3).collect();
     let backend = state.backend();
     let last = state.last_inference();
     Ok(Json(json!({
@@ -238,7 +254,9 @@ async fn system_history(State(state): State<AppState>) -> Json<Value> {
     Json(json!({ "samples": history }))
 }
 
-async fn system_stream(State(state): State<AppState>) -> Sse<impl futures::Stream<Item = Result<Event, std::convert::Infallible>>> {
+async fn system_stream(
+    State(state): State<AppState>,
+) -> Sse<impl futures::Stream<Item = Result<Event, std::convert::Infallible>>> {
     let (tx, rx) = mpsc::channel::<Event>(64);
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(Duration::from_millis(1500));
@@ -280,7 +298,10 @@ async fn get_settings(State(state): State<AppState>) -> Json<AtomConfig> {
     Json(state.config())
 }
 
-async fn put_settings(State(state): State<AppState>, Json(next): Json<AtomConfig>) -> ApiResult<Json<AtomConfig>> {
+async fn put_settings(
+    State(state): State<AppState>,
+    Json(next): Json<AtomConfig>,
+) -> ApiResult<Json<AtomConfig>> {
     Ok(Json(state.update_config(next)?))
 }
 
@@ -288,7 +309,10 @@ async fn list_models(State(state): State<AppState>) -> Json<Value> {
     Json(json!({ "models": state.models() }))
 }
 
-async fn get_model(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+async fn get_model(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Value>> {
     let model = state
         .model(&id)
         .ok_or_else(|| AtomError::NotFound(format!("model {id} is not in the library")))?;
@@ -299,7 +323,9 @@ async fn get_model(State(state): State<AppState>, Path(id): Path<String>) -> Api
         .read()
         .ok()
         .and_then(|lib| lib.source_of(&model).cloned());
-    Ok(Json(json!({ "model": model, "variants": variants, "source": source })))
+    Ok(Json(
+        json!({ "model": model, "variants": variants, "source": source }),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -307,12 +333,18 @@ struct ImportBody {
     path: String,
 }
 
-async fn import_model(State(state): State<AppState>, Json(body): Json<ImportBody>) -> ApiResult<Json<Value>> {
+async fn import_model(
+    State(state): State<AppState>,
+    Json(body): Json<ImportBody>,
+) -> ApiResult<Json<Value>> {
     let job = state.start_import(atom_engine::jobs::ImportRequest { path: body.path })?;
     Ok(Json(json!({ "job_id": job })))
 }
 
-async fn inspect_path(State(state): State<AppState>, Json(body): Json<ImportBody>) -> ApiResult<Json<Value>> {
+async fn inspect_path(
+    State(state): State<AppState>,
+    Json(body): Json<ImportBody>,
+) -> ApiResult<Json<Value>> {
     let guard = state.guard();
     let path = guard.resolve_existing(&body.path)?;
     let gguf = GgufFile::open(&path)?;
@@ -329,7 +361,10 @@ async fn inspect_path(State(state): State<AppState>, Json(body): Json<ImportBody
     })))
 }
 
-async fn upload_model(State(state): State<AppState>, mut multipart: Multipart) -> ApiResult<Json<Value>> {
+async fn upload_model(
+    State(state): State<AppState>,
+    mut multipart: Multipart,
+) -> ApiResult<Json<Value>> {
     let cfg = state.config();
     let models_dir = PathBuf::from(&cfg.models_dir);
     std::fs::create_dir_all(&models_dir)?;
@@ -377,7 +412,9 @@ async fn upload_model(State(state): State<AppState>, mut multipart: Multipart) -
     let job = state.start_import(atom_engine::jobs::ImportRequest {
         path: path.display().to_string(),
     })?;
-    Ok(Json(json!({ "job_id": job, "staged_path": path.display().to_string() })))
+    Ok(Json(
+        json!({ "job_id": job, "staged_path": path.display().to_string() }),
+    ))
 }
 
 async fn delete_model(
@@ -410,18 +447,28 @@ async fn delete_model(
         format!(
             "removed {} from the library{}",
             record.label,
-            if remove_file { " and deleted its file" } else { "" }
+            if remove_file {
+                " and deleted its file"
+            } else {
+                ""
+            }
         ),
     );
     Ok(Json(json!({ "removed": id, "file_deleted": remove_file })))
 }
 
-async fn verify_model(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+async fn verify_model(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Value>> {
     let job = state.start_verify(&id)?;
     Ok(Json(json!({ "job_id": job })))
 }
 
-async fn quantize_options(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+async fn quantize_options(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Value>> {
     let model = state
         .model(&id)
         .ok_or_else(|| AtomError::NotFound(format!("model {id} is not in the library")))?;
@@ -445,7 +492,10 @@ async fn start_quantize(
         .get("format")
         .and_then(|f| f.as_str())
         .ok_or_else(|| AtomError::Invalid("format is required".into()))?;
-    let output_name = body.get("output_name").and_then(|f| f.as_str()).map(|s| s.to_string());
+    let output_name = body
+        .get("output_name")
+        .and_then(|f| f.as_str())
+        .map(|s| s.to_string());
     let job = state.start_quantize(atom_engine::jobs::QuantizeRequest {
         model_id: id,
         format: format.to_string(),
@@ -484,7 +534,10 @@ struct AfterQuery {
     after_seq: Option<u64>,
 }
 
-async fn cancel_job(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+async fn cancel_job(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Value>> {
     let ok = state.inner.jobs.request_cancel(&id);
     if !ok {
         return Err(AtomError::NotFound(format!("job {id} not found")).into());
@@ -505,7 +558,12 @@ async fn job_stream(
     let mut bus = state.inner.jobs.subscribe();
     tokio::spawn(async move {
         let _ = tx
-            .send(Event::default().event("state").json_data(&job).unwrap_or_default())
+            .send(
+                Event::default()
+                    .event("state")
+                    .json_data(&job)
+                    .unwrap_or_default(),
+            )
             .await;
         match job.status {
             JobStatus::Succeeded | JobStatus::Failed | JobStatus::Cancelled => return,
@@ -545,12 +603,15 @@ async fn runtime_status(State(state): State<AppState>) -> Json<Value> {
     let tuning = runtime
         .options
         .as_ref()
-        .map(|o| LoadOptions::tuning_summary(o))
+        .map(LoadOptions::tuning_summary)
         .unwrap_or_default();
     Json(json!({ "runtime": runtime, "tuning": tuning }))
 }
 
-async fn load_model(State(state): State<AppState>, Json(body): Json<LoadRequest>) -> ApiResult<Json<Value>> {
+async fn load_model(
+    State(state): State<AppState>,
+    Json(body): Json<LoadRequest>,
+) -> ApiResult<Json<Value>> {
     let outcome = state.load_model(body).await?;
     Ok(Json(serde_json::to_value(outcome).unwrap_or(Value::Null)))
 }
@@ -623,8 +684,16 @@ async fn list_conversations(State(state): State<AppState>) -> Json<Value> {
     Json(json!({ "conversations": summaries }))
 }
 
-async fn get_conversation(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
-    let chats = state.inner.chats.read().map(|c| c.clone()).unwrap_or_default();
+async fn get_conversation(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Value>> {
+    let chats = state
+        .inner
+        .chats
+        .read()
+        .map(|c| c.clone())
+        .unwrap_or_default();
     let convo = chats
         .into_iter()
         .find(|c| c.id == id)
@@ -632,7 +701,10 @@ async fn get_conversation(State(state): State<AppState>, Path(id): Path<String>)
     Ok(Json(json!({ "conversation": convo })))
 }
 
-async fn delete_conversation(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+async fn delete_conversation(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Value>> {
     let mut chats = state
         .inner
         .chats
@@ -647,14 +719,25 @@ async fn delete_conversation(State(state): State<AppState>, Path(id): Path<Strin
     Ok(Json(json!({ "deleted": id })))
 }
 
-async fn export_conversation(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult<Response> {
-    let chats = state.inner.chats.read().map(|c| c.clone()).unwrap_or_default();
+async fn export_conversation(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let chats = state
+        .inner
+        .chats
+        .read()
+        .map(|c| c.clone())
+        .unwrap_or_default();
     let convo = chats
         .into_iter()
         .find(|c| c.id == id)
         .ok_or_else(|| AtomError::NotFound("conversation not found".into()))?;
     Ok((
-        [(axum::http::header::CONTENT_TYPE, "text/markdown; charset=utf-8")],
+        [(
+            axum::http::header::CONTENT_TYPE,
+            "text/markdown; charset=utf-8",
+        )],
         convo.to_markdown(),
     )
         .into_response())
@@ -673,28 +756,43 @@ async fn bench_suites() -> Json<Value> {
     }))
 }
 
-async fn start_comparison(State(state): State<AppState>, Json(body): Json<Value>) -> ApiResult<Json<Value>> {
+async fn start_comparison(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> ApiResult<Json<Value>> {
     let request: atom_engine::jobs::ComparisonRequest = serde_json::from_value(body)
         .map_err(|e| AtomError::Invalid(format!("invalid comparison request: {e}")))?;
     let job = state.start_comparison(request)?;
     Ok(Json(json!({ "job_id": job })))
 }
 
-async fn get_comparison(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+async fn get_comparison(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Value>> {
     let cmp = state.inner.comparisons.load(&id)?;
     Ok(Json(json!({ "comparison": cmp })))
 }
 
-async fn delete_comparison(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+async fn delete_comparison(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Value>> {
     state.inner.comparisons.delete(&id)?;
     Ok(Json(json!({ "deleted": id })))
 }
 
-async fn comparison_report(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult<Response> {
+async fn comparison_report(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
     let cmp = state.inner.comparisons.load(&id)?;
     let markdown = atom_bench::render_markdown(&cmp);
     Ok((
-        [(axum::http::header::CONTENT_TYPE, "text/markdown; charset=utf-8")],
+        [(
+            axum::http::header::CONTENT_TYPE,
+            "text/markdown; charset=utf-8",
+        )],
         markdown,
     )
         .into_response())
