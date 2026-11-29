@@ -49,6 +49,7 @@ pub async fn run_quantize(job: &JobHandle, plan: &QuantizePlan) -> Result<Quanti
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    atom_core::process::hide_console_async(&mut cmd);
     let started = std::time::Instant::now();
     let mut child = match cmd.spawn() {
         Ok(c) => c,

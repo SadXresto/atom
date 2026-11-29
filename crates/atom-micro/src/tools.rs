@@ -31,7 +31,9 @@ pub fn find_program(name: &str) -> Option<PathBuf> {
 }
 
 fn version_output(program: &Path, args: &[&str]) -> Option<String> {
-    let output = Command::new(program).args(args).output().ok()?;
+    let mut command = Command::new(program);
+    command.args(args);
+    let output = atom_core::process::hide_console(&mut command).output().ok()?;
     let mut text = String::from_utf8_lossy(&output.stdout).trim().to_string();
     if text.is_empty() {
         text = String::from_utf8_lossy(&output.stderr).trim().to_string();
@@ -76,10 +78,9 @@ fn probe_python_torch() -> (ToolProbe, ToolProbe) {
         available: python.is_some(),
     };
     let torch_version = python.as_ref().and_then(|p| {
-        let output = Command::new(p)
-            .args(["-c", "import torch;print(torch.__version__)"])
-            .output()
-            .ok()?;
+        let mut command = Command::new(p);
+        command.args(["-c", "import torch;print(torch.__version__)"]);
+        let output = atom_core::process::hide_console(&mut command).output().ok()?;
         if !output.status.success() {
             return None;
         }
@@ -155,7 +156,7 @@ pub fn run_tool(
     if let Some(dir) = cwd {
         command.current_dir(dir);
     }
-    let mut child = command.spawn()?;
+    let mut child = atom_core::process::hide_console(&mut command).spawn()?;
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let (tx, rx) = std::sync::mpsc::channel::<String>();

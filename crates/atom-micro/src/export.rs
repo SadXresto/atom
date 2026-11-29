@@ -410,13 +410,13 @@ fn compile_and_run(dir: &Path) -> Option<String> {
         .or_else(|| crate::tools::find_program("gcc"))
         .or_else(|| crate::tools::find_program("clang"))?;
     let binary = dir.join(if cfg!(windows) { "atom_model.exe" } else { "atom_model" });
-    let compile = std::process::Command::new(&cc)
+    let mut compile_cmd = std::process::Command::new(&cc);
+    compile_cmd
         .args(["-O2", "-std=c11", "-o"])
         .arg(&binary)
         .args(["main.c", "runtime.c", "model.c", "-lm"])
-        .current_dir(dir)
-        .output()
-        .ok()?;
+        .current_dir(dir);
+    let compile = atom_core::process::hide_console(&mut compile_cmd).output().ok()?;
     if !compile.status.success() {
         let err = String::from_utf8_lossy(&compile.stderr);
         return Some(format!(
@@ -424,11 +424,9 @@ fn compile_and_run(dir: &Path) -> Option<String> {
             err.lines().next().unwrap_or("unknown compiler error")
         ));
     }
-    let run = std::process::Command::new(&binary)
-        .args(["--bench", "300"])
-        .current_dir(dir)
-        .output()
-        .ok()?;
+    let mut run_cmd = std::process::Command::new(&binary);
+    run_cmd.args(["--bench", "300"]).current_dir(dir);
+    let run = atom_core::process::hide_console(&mut run_cmd).output().ok()?;
     if !run.status.success() {
         return Some("compiled, but the benchmark harness exited with an error".into());
     }

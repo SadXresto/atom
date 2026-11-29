@@ -145,6 +145,7 @@ impl Runtime {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(false);
+        atom_core::process::hide_console_async(&mut cmd);
         let started = Instant::now();
         let mut child = cmd
             .spawn()
