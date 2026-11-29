@@ -25,11 +25,9 @@ pub struct ToolStatus {
 fn read_help(bin: &Path) -> String {
     let mut text = String::new();
     for flag in ["--help", "-h"] {
-        if let Ok(out) = std::process::Command::new(bin)
-            .arg(flag)
-            .stdin(Stdio::null())
-            .output()
-        {
+        let mut command = std::process::Command::new(bin);
+        command.arg(flag).stdin(Stdio::null());
+        if let Ok(out) = atom_core::process::hide_console(&mut command).output() {
             text.push_str(&String::from_utf8_lossy(&out.stdout));
             text.push_str(&String::from_utf8_lossy(&out.stderr));
             if !text.trim().is_empty() {

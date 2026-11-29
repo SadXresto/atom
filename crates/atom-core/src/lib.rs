@@ -4,6 +4,7 @@ pub mod config;
 pub mod error;
 pub mod jobs;
 pub mod logbuf;
+pub mod process;
 
 pub use config::{AtomConfig, Paths};
 pub use error::{AtomError, Result};

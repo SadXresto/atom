@@ -1343,15 +1343,15 @@ pub fn export_classifier(
 fn compile_check(dir: &Path) -> Option<String> {
     let compiler = atom_micro_cc()?;
     let output = dir.join("selftest");
-    let result = std::process::Command::new(compiler)
+    let mut compile_cmd = std::process::Command::new(compiler);
+    compile_cmd
         .arg("-std=c99")
         .arg("-O1")
         .arg("-o")
         .arg(&output)
         .arg(dir.join("classifier.c"))
-        .arg("-lm")
-        .output()
-        .ok()?;
+        .arg("-lm");
+    let result = atom_core::process::hide_console(&mut compile_cmd).output().ok()?;
     if !result.status.success() {
         let stderr = String::from_utf8_lossy(&result.stderr);
         return Some(format!(
@@ -1360,7 +1360,8 @@ fn compile_check(dir: &Path) -> Option<String> {
             stderr.lines().take(3).collect::<Vec<_>>().join(" | ")
         ));
     }
-    let run = std::process::Command::new(&output).output().ok()?;
+    let mut run_cmd = std::process::Command::new(&output);
+    let run = atom_core::process::hide_console(&mut run_cmd).output().ok()?;
     let _ = std::fs::remove_file(&output);
     let stdout = String::from_utf8_lossy(&run.stdout).trim().to_string();
     Some(format!(
@@ -1371,8 +1372,9 @@ fn compile_check(dir: &Path) -> Option<String> {
 
 fn atom_micro_cc() -> Option<&'static str> {
     for candidate in ["cc", "gcc", "clang"] {
-        if std::process::Command::new(candidate)
-            .arg("--version")
+        let mut command = std::process::Command::new(candidate);
+        command.arg("--version");
+        if atom_core::process::hide_console(&mut command)
             .output()
             .map(|o| o.status.success())
             .unwrap_or(false)

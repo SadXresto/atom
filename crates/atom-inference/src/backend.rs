@@ -23,11 +23,9 @@ pub struct BackendStatus {
 }
 
 fn version_of(bin: &PathBuf) -> Option<String> {
-    let output = std::process::Command::new(bin)
-        .arg("--version")
-        .stdin(Stdio::null())
-        .output()
-        .ok()?;
+    let mut command = std::process::Command::new(bin);
+    command.arg("--version").stdin(Stdio::null());
+    let output = atom_core::process::hide_console(&mut command).output().ok()?;
     let mut text = String::from_utf8_lossy(&output.stdout).to_string();
     text.push_str(&String::from_utf8_lossy(&output.stderr));
     let line = text
