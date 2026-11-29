@@ -84,7 +84,10 @@ impl LoadOptions {
         if self.flash_attention {
             out.push("flash attention requested".into());
         }
-        out.push(format!("KV cache {}/{}", self.kv_cache_type_k, self.kv_cache_type_v));
+        out.push(format!(
+            "KV cache {}/{}",
+            self.kv_cache_type_k, self.kv_cache_type_v
+        ));
         out.push(format!("{} GPU layers", self.gpu_layers));
         out
     }
@@ -197,7 +200,9 @@ impl Runtime {
             }
         }
         let load_ms = started.elapsed().as_millis() as u64;
-        on_log(format!("llama-server ready on port {port} after {load_ms} ms"));
+        on_log(format!(
+            "llama-server ready on port {port} after {load_ms} ms"
+        ));
         let version = match client
             .get(format!("{base_url}/props"))
             .timeout(Duration::from_secs(3))
@@ -242,7 +247,9 @@ impl Runtime {
         let _ = self.child.kill().await;
         match self.child.wait().await {
             Ok(status) => Ok(format!("llama-server stopped ({status})")),
-            Err(e) => Err(AtomError::Backend(format!("failed to reap llama-server: {e}"))),
+            Err(e) => Err(AtomError::Backend(format!(
+                "failed to reap llama-server: {e}"
+            ))),
         }
     }
 
@@ -287,7 +294,9 @@ pub async fn stream_chat(
                 message: format!("llama-server returned {status}: {text}"),
             })
             .await;
-        return Err(AtomError::Backend(format!("inference failed with {status}")));
+        return Err(AtomError::Backend(format!(
+            "inference failed with {status}"
+        )));
     }
 
     use futures::StreamExt;
@@ -317,12 +326,16 @@ pub async fn stream_chat(
         while let Some(idx) = buffer.find('\n') {
             let line: String = buffer.drain(..=idx).collect();
             let line = line.trim();
-            let Some(data) = line.strip_prefix("data:") else { continue };
+            let Some(data) = line.strip_prefix("data:") else {
+                continue;
+            };
             let data = data.trim();
             if data == "[DONE]" {
                 continue;
             }
-            let Ok(value) = serde_json::from_str::<serde_json::Value>(data) else { continue };
+            let Ok(value) = serde_json::from_str::<serde_json::Value>(data) else {
+                continue;
+            };
             if let Some(delta) = value
                 .get("choices")
                 .and_then(|c| c.get(0))
@@ -337,13 +350,20 @@ pub async fn stream_chat(
                         let _ = tx.send(ChatEvent::FirstToken { ttft_ms: ttft }).await;
                     }
                     tokens += 1;
-                    let _ = tx.send(ChatEvent::Delta { text: delta.to_string() }).await;
+                    let _ = tx
+                        .send(ChatEvent::Delta {
+                            text: delta.to_string(),
+                        })
+                        .await;
                 }
             }
             if let Some(u) = value.get("usage").filter(|u| !u.is_null()) {
                 usage = Some(Usage {
                     prompt_tokens: u.get("prompt_tokens").and_then(|v| v.as_u64()).unwrap_or(0),
-                    completion_tokens: u.get("completion_tokens").and_then(|v| v.as_u64()).unwrap_or(0),
+                    completion_tokens: u
+                        .get("completion_tokens")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(0),
                 });
             }
         }
@@ -392,10 +412,12 @@ pub async fn complete_at(base_url: &str, request: &ChatRequest) -> Result<Comple
     let status = resp.status();
     let text = resp.text().await.unwrap_or_default();
     if !status.is_success() {
-        return Err(AtomError::Backend(format!("llama-server returned {status}: {text}")));
+        return Err(AtomError::Backend(format!(
+            "llama-server returned {status}: {text}"
+        )));
     }
-    let value: serde_json::Value =
-        serde_json::from_str(&text).map_err(|e| AtomError::Backend(format!("unreadable response: {e}")))?;
+    let value: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|e| AtomError::Backend(format!("unreadable response: {e}")))?;
     let content = value
         .get("choices")
         .and_then(|c| c.get(0))

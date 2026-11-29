@@ -321,16 +321,28 @@ impl MicroStore {
         Ok(())
     }
 
-    pub fn create(&self, name: &str, description: &str, domain: &str, target_id: &str) -> Result<MicroProject> {
+    pub fn create(
+        &self,
+        name: &str,
+        description: &str,
+        domain: &str,
+        target_id: &str,
+    ) -> Result<MicroProject> {
         let name = name.trim();
         if name.len() < 2 {
-            return Err(AtomError::Invalid("project name needs at least 2 characters".into()));
+            return Err(AtomError::Invalid(
+                "project name needs at least 2 characters".into(),
+            ));
         }
         if name.len() > 80 {
-            return Err(AtomError::Invalid("project name is limited to 80 characters".into()));
+            return Err(AtomError::Invalid(
+                "project name is limited to 80 characters".into(),
+            ));
         }
         if crate::hardware::target(target_id).is_none() {
-            return Err(AtomError::Invalid(format!("unknown target hardware '{target_id}'")));
+            return Err(AtomError::Invalid(format!(
+                "unknown target hardware '{target_id}'"
+            )));
         }
         self.ensure()?;
         let now = chrono::Local::now().to_rfc3339();
@@ -361,7 +373,9 @@ impl MicroStore {
     pub fn delete(&self, id: &str) -> Result<()> {
         let path = self.record_path(id);
         if !path.exists() {
-            return Err(AtomError::NotFound(format!("micro project {id} does not exist")));
+            return Err(AtomError::NotFound(format!(
+                "micro project {id} does not exist"
+            )));
         }
         std::fs::remove_file(&path)?;
         let dir = self.project_dir(id);
@@ -377,11 +391,12 @@ impl MicroStore {
 
     pub fn read_dataset(&self, id: &str) -> Result<(Vec<u8>, Vec<u8>)> {
         let (train, val) = self.dataset_paths(id);
-        let train_bytes = std::fs::read(&train).map_err(|_| {
-            AtomError::Conflict("this project has no imported dataset yet".into())
-        })?;
+        let train_bytes = std::fs::read(&train)
+            .map_err(|_| AtomError::Conflict("this project has no imported dataset yet".into()))?;
         let val_bytes = std::fs::read(&val).map_err(|_| {
-            AtomError::Conflict("the project's validation split is missing; re-import the dataset".into())
+            AtomError::Conflict(
+                "the project's validation split is missing; re-import the dataset".into(),
+            )
         })?;
         Ok((train_bytes, val_bytes))
     }
@@ -395,7 +410,9 @@ mod tests {
     fn create_list_get_delete_roundtrip() {
         let dir = tempfile::tempdir().unwrap();
         let store = MicroStore::new(dir.path());
-        let project = store.create("Smart desk", "desk commands", "home automation", "esp32s3").unwrap();
+        let project = store
+            .create("Smart desk", "desk commands", "home automation", "esp32s3")
+            .unwrap();
         assert_eq!(store.list().len(), 1);
         let loaded = store.get(&project.id).unwrap();
         assert_eq!(loaded.name, "Smart desk");

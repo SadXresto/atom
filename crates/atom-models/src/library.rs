@@ -77,7 +77,10 @@ pub struct Library {
 
 impl Library {
     pub fn empty(path: PathBuf) -> Self {
-        Library { path, models: Vec::new() }
+        Library {
+            path,
+            models: Vec::new(),
+        }
     }
 
     pub fn load(path: PathBuf) -> Result<Self> {
@@ -88,9 +91,7 @@ impl Library {
         // The file holds just the record array; older builds wrapped it in a
         // { "models": [...] } object, which is still accepted.
         let models: Vec<ModelRecord> = serde_json::from_str(&raw)
-            .or_else(|_| {
-                serde_json::from_str::<Library>(&raw).map(|lib| lib.models)
-            })
+            .or_else(|_| serde_json::from_str::<Library>(&raw).map(|lib| lib.models))
             .unwrap_or_default();
         Ok(Library { path, models })
     }
@@ -119,7 +120,9 @@ impl Library {
 
     pub fn insert(&mut self, record: ModelRecord) -> Result<()> {
         if self.models.iter().any(|m| m.id == record.id) {
-            return Err(AtomError::Conflict("a model with that id already exists".into()));
+            return Err(AtomError::Conflict(
+                "a model with that id already exists".into(),
+            ));
         }
         self.models.push(record);
         self.save()
@@ -135,7 +138,10 @@ impl Library {
         // Variants claim a source; mark them orphaned rather than silently lying
         // about their provenance.
         for variant in self.models.iter_mut() {
-            if let ModelKind::Compressed { source_model_id, .. } = &mut variant.kind {
+            if let ModelKind::Compressed {
+                source_model_id, ..
+            } = &mut variant.kind
+            {
                 if *source_model_id == id {
                     *source_model_id = format!("removed:{id}");
                 }
@@ -156,7 +162,9 @@ impl Library {
     /// Walk to the original model for a variant, if it is still present.
     pub fn source_of(&self, model: &ModelRecord) -> Option<&ModelRecord> {
         match &model.kind {
-            ModelKind::Compressed { source_model_id, .. } => self.get(source_model_id),
+            ModelKind::Compressed {
+                source_model_id, ..
+            } => self.get(source_model_id),
             ModelKind::Original => None,
         }
     }
@@ -167,7 +175,11 @@ impl Library {
 }
 
 /// Copy a file into the library directory while reporting real byte progress.
-fn copy_into(src: &Path, dest_dir: &Path, mut on_progress: impl FnMut(u64, u64)) -> Result<PathBuf> {
+fn copy_into(
+    src: &Path,
+    dest_dir: &Path,
+    mut on_progress: impl FnMut(u64, u64),
+) -> Result<PathBuf> {
     use std::io::{Read, Write};
     let total = std::fs::metadata(src)?.len();
     let name = src
@@ -179,11 +191,16 @@ fn copy_into(src: &Path, dest_dir: &Path, mut on_progress: impl FnMut(u64, u64))
     let mut dest = dest_dir.join(&name);
     let mut counter = 1;
     while dest.exists() {
-        let stem = Path::new(&name).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        let stem = Path::new(&name)
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
         dest = dest_dir.join(format!("{stem}-{counter}.gguf"));
         counter += 1;
         if counter > 999 {
-            return Err(AtomError::Conflict("too many files with the same name".into()));
+            return Err(AtomError::Conflict(
+                "too many files with the same name".into(),
+            ));
         }
     }
     let mut reader = std::fs::File::open(src)?;
@@ -249,7 +266,8 @@ pub fn import_model(
     let size_bytes = std::fs::metadata(&path)?.len();
 
     let gguf = GgufFile::open(&path)?;
-    let summary = ModelSummary::from_gguf(&gguf, gguf.get_u64("general.file_type").unwrap_or(0) as u32);
+    let summary =
+        ModelSummary::from_gguf(&gguf, gguf.get_u64("general.file_type").unwrap_or(0) as u32);
 
     // The checksum is recorded on every import: it is what makes duplicate
     // detection and later tamper checks meaningful. `verify` is retained for
@@ -277,7 +295,9 @@ pub fn import_model(
         size_bytes,
         sha256: sha256.clone(),
         verification: match &sha256 {
-            Some(_) => Verification::Verified { checked_at: chrono::Local::now().to_rfc3339() },
+            Some(_) => Verification::Verified {
+                checked_at: chrono::Local::now().to_rfc3339(),
+            },
             None => Verification::Unverified,
         },
         imported_at: chrono::Local::now().to_rfc3339(),
@@ -285,7 +305,10 @@ pub fn import_model(
         summary,
         notes: String::new(),
     };
-    Ok(ImportOutcome { record, copied: !already_inside })
+    Ok(ImportOutcome {
+        record,
+        copied: !already_inside,
+    })
 }
 
 /// Re-check a record's file against the stored checksum.
@@ -301,7 +324,10 @@ pub fn verify_record(record: &mut ModelRecord) -> Result<()> {
     let size = std::fs::metadata(path)?.len();
     if size != record.size_bytes {
         record.verification = Verification::Failed {
-            reason: format!("size changed: {size} bytes on disk, {} bytes recorded", record.size_bytes),
+            reason: format!(
+                "size changed: {size} bytes on disk, {} bytes recorded",
+                record.size_bytes
+            ),
             checked_at: chrono::Local::now().to_rfc3339(),
         };
         return Ok(());
@@ -310,7 +336,9 @@ pub fn verify_record(record: &mut ModelRecord) -> Result<()> {
         Some(expected) => {
             let (actual, _) = sha256_file(path)?;
             if &actual == expected {
-                record.verification = Verification::Verified { checked_at: chrono::Local::now().to_rfc3339() };
+                record.verification = Verification::Verified {
+                    checked_at: chrono::Local::now().to_rfc3339(),
+                };
             } else {
                 record.verification = Verification::Failed {
                     reason: format!("checksum mismatch: expected {expected}, found {actual}"),
@@ -320,7 +348,9 @@ pub fn verify_record(record: &mut ModelRecord) -> Result<()> {
         }
         None => {
             record.sha256 = Some(sha256_file(path)?.0);
-            record.verification = Verification::Verified { checked_at: chrono::Local::now().to_rfc3339() };
+            record.verification = Verification::Verified {
+                checked_at: chrono::Local::now().to_rfc3339(),
+            };
         }
     }
     Ok(())
@@ -349,7 +379,10 @@ mod tests {
         std::fs::write(&src, tiny_model(GGML_TYPE_F16)).unwrap();
         let outcome = import_model(&guard, &models, &src, true, |_, _| {}).unwrap();
         assert!(outcome.copied);
-        assert_eq!(outcome.record.summary.architecture.as_deref(), Some("llama"));
+        assert_eq!(
+            outcome.record.summary.architecture.as_deref(),
+            Some("llama")
+        );
         assert!(outcome.record.sha256.is_some());
         assert!(std::path::Path::new(&outcome.record.path).exists());
         // Source must still exist untouched.
@@ -363,7 +396,10 @@ mod tests {
         std::fs::write(&src, tiny_model(GGML_TYPE_F16)).unwrap();
         let outcome = import_model(&guard, &models, &src, false, |_, _| {}).unwrap();
         assert!(!outcome.copied);
-        assert_eq!(outcome.record.path, src.canonicalize().unwrap().display().to_string());
+        assert_eq!(
+            outcome.record.path,
+            src.canonicalize().unwrap().display().to_string()
+        );
     }
 
     #[test]
@@ -372,14 +408,18 @@ mod tests {
         let txt = incoming.join("notes.txt");
         std::fs::write(&txt, b"hi").unwrap();
         assert_eq!(
-            import_model(&guard, &models, &txt, false, |_, _| {}).unwrap_err().code(),
+            import_model(&guard, &models, &txt, false, |_, _| {})
+                .unwrap_err()
+                .code(),
             "invalid_request"
         );
 
         let outside = dir.path().join("elsewhere.gguf");
         std::fs::write(&outside, tiny_model(GGML_TYPE_F16)).unwrap();
         assert_eq!(
-            import_model(&guard, &models, &outside, false, |_, _| {}).unwrap_err().code(),
+            import_model(&guard, &models, &outside, false, |_, _| {})
+                .unwrap_err()
+                .code(),
             "forbidden"
         );
     }
@@ -408,7 +448,11 @@ mod tests {
         bytes[last] ^= 0xff;
         std::fs::write(&path, &bytes).unwrap();
         verify_record(&mut record).unwrap();
-        assert!(matches!(record.verification, Verification::Failed { .. }), "{:?}", record.verification);
+        assert!(
+            matches!(record.verification, Verification::Failed { .. }),
+            "{:?}",
+            record.verification
+        );
     }
 
     #[test]
@@ -417,7 +461,9 @@ mod tests {
         let src = incoming.join("tiny.gguf");
         std::fs::write(&src, tiny_model(GGML_TYPE_F16)).unwrap();
         let mut lib = Library::empty(dir.path().join("library.json"));
-        let base = import_model(&guard, &models, &src, true, |_, _| {}).unwrap().record;
+        let base = import_model(&guard, &models, &src, true, |_, _| {})
+            .unwrap()
+            .record;
         let base_id = base.id.clone();
         lib.insert(base).unwrap();
 
@@ -438,6 +484,8 @@ mod tests {
         assert_eq!(reloaded.models.len(), 2);
         lib.remove(&base_id).unwrap();
         assert_eq!(lib.models.len(), 1);
-        assert!(matches!(&lib.models[0].kind, ModelKind::Compressed { source_model_id, .. } if source_model_id.starts_with("removed:")));
+        assert!(
+            matches!(&lib.models[0].kind, ModelKind::Compressed { source_model_id, .. } if source_model_id.starts_with("removed:"))
+        );
     }
 }

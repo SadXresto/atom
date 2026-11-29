@@ -20,9 +20,9 @@ pub use architecture::{architecture, architectures, Architecture};
 pub use bench::{parse_report, summarize, BenchmarkSummary};
 pub use classify::{
     build_design, class_shares, export_classifier, load_model, prepare, profile_csv, save_model,
-    train_classifier, ClassifierDataset,
-    ClassifierExport, ClassifierModel, ClassifierRecord, ClassifierReport, ClassifierSpec,
-    ClassifierTraining, CsvProfile, FeatureEncoding, SplitAssignment, TrainSettings,
+    train_classifier, ClassifierDataset, ClassifierExport, ClassifierModel, ClassifierRecord,
+    ClassifierReport, ClassifierSpec, ClassifierTraining, CsvProfile, FeatureEncoding,
+    SplitAssignment, TrainSettings,
 };
 pub use dataset::{analyze, import, parse_documents, split_documents, DatasetInfo, DatasetStats};
 pub use export::{export_bundle, ExportInput};

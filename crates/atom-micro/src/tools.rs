@@ -33,7 +33,9 @@ pub fn find_program(name: &str) -> Option<PathBuf> {
 fn version_output(program: &Path, args: &[&str]) -> Option<String> {
     let mut command = Command::new(program);
     command.args(args);
-    let output = atom_core::process::hide_console(&mut command).output().ok()?;
+    let output = atom_core::process::hide_console(&mut command)
+        .output()
+        .ok()?;
     let mut text = String::from_utf8_lossy(&output.stdout).trim().to_string();
     if text.is_empty() {
         text = String::from_utf8_lossy(&output.stderr).trim().to_string();
@@ -72,7 +74,9 @@ fn probe_python_torch() -> (ToolProbe, ToolProbe) {
     let python_probe = ToolProbe {
         name: "python".into(),
         path: python.as_ref().map(|p| p.display().to_string()),
-        version: python.as_ref().and_then(|p| version_output(p, &["--version"])),
+        version: python
+            .as_ref()
+            .and_then(|p| version_output(p, &["--version"])),
         required_for: "Transformer and external trainer adapter".into(),
         install_hint: "Install Python 3.10+ and put `python3` on PATH.".into(),
         available: python.is_some(),
@@ -80,12 +84,18 @@ fn probe_python_torch() -> (ToolProbe, ToolProbe) {
     let torch_version = python.as_ref().and_then(|p| {
         let mut command = Command::new(p);
         command.args(["-c", "import torch;print(torch.__version__)"]);
-        let output = atom_core::process::hide_console(&mut command).output().ok()?;
+        let output = atom_core::process::hide_console(&mut command)
+            .output()
+            .ok()?;
         if !output.status.success() {
             return None;
         }
         let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        if text.is_empty() { None } else { Some(text) }
+        if text.is_empty() {
+            None
+        } else {
+            Some(text)
+        }
     });
     let torch = ToolProbe {
         name: "pytorch".into(),
@@ -101,7 +111,9 @@ fn probe_python_torch() -> (ToolProbe, ToolProbe) {
 pub fn capabilities() -> Capabilities {
     let pio = find_program("pio");
     let esptool = find_program("esptool.py").or_else(|| find_program("esptool"));
-    let cc = find_program("cc").or_else(|| find_program("gcc")).or_else(|| find_program("clang"));
+    let cc = find_program("cc")
+        .or_else(|| find_program("gcc"))
+        .or_else(|| find_program("clang"));
     let (python, torch) = probe_python_torch();
     Capabilities {
         platformio: ToolProbe {
@@ -215,10 +227,16 @@ pub fn run_tool(
         let _ = handle.join();
     }
     if cancelled {
-        return Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "cancelled"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::Interrupted,
+            "cancelled",
+        ));
     }
     if timed_out {
-        return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "tool timed out"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::TimedOut,
+            "tool timed out",
+        ));
     }
     Ok(status.map(|s| s.success()).unwrap_or(false))
 }

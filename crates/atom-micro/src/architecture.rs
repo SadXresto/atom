@@ -154,12 +154,7 @@ pub fn architectures() -> Vec<Architecture> {
             let mut copy = a.clone();
             copy.parameters = match a.family {
                 "Byte MLP" => mlp_params(a.context, a.hidden),
-                _ => transformer_params(
-                    a.hidden as u64,
-                    a.layers as u64,
-                    a.hidden as u64 * 4,
-                    512,
-                ),
+                _ => transformer_params(a.hidden as u64, a.layers as u64, a.hidden as u64 * 4, 512),
             };
             copy
         })

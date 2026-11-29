@@ -123,7 +123,10 @@ impl AppState {
                 peak_rss: AtomicU64::new(0),
             }),
         };
-        state.inner.logbuf.push("info", "atom", "engine initialised");
+        state
+            .inner
+            .logbuf
+            .push("info", "atom", "engine initialised");
         Ok(state)
     }
 
@@ -132,7 +135,11 @@ impl AppState {
     }
 
     pub fn config(&self) -> AtomConfig {
-        self.inner.config.read().map(|c| c.clone()).unwrap_or_default()
+        self.inner
+            .config
+            .read()
+            .map(|c| c.clone())
+            .unwrap_or_default()
     }
 
     pub fn backend(&self) -> BackendStatus {
@@ -158,7 +165,9 @@ impl AppState {
         if let Ok(mut t) = self.inner.tool.write() {
             *t = tool;
         }
-        self.inner.logbuf.push("info", "atom", "backend toolchain re-probed");
+        self.inner
+            .logbuf
+            .push("info", "atom", "backend toolchain re-probed");
     }
 
     pub fn update_config(&self, next: AtomConfig) -> Result<AtomConfig> {
@@ -173,12 +182,18 @@ impl AppState {
             *g = guard;
         }
         self.refresh_backend();
-        self.inner.logbuf.push("info", "settings", "configuration updated");
+        self.inner
+            .logbuf
+            .push("info", "settings", "configuration updated");
         Ok(next)
     }
 
     pub fn guard(&self) -> PathGuard {
-        self.inner.guard.read().map(|g| g.clone()).unwrap_or_default()
+        self.inner
+            .guard
+            .read()
+            .map(|g| g.clone())
+            .unwrap_or_default()
     }
 
     pub fn models(&self) -> Vec<atom_models::ModelRecord> {
@@ -190,7 +205,11 @@ impl AppState {
     }
 
     pub fn model(&self, id: &str) -> Option<atom_models::ModelRecord> {
-        self.inner.library.read().ok().and_then(|lib| lib.get(id).cloned())
+        self.inner
+            .library
+            .read()
+            .ok()
+            .and_then(|lib| lib.get(id).cloned())
     }
 
     pub fn library_variants(&self, id: &str) -> Vec<atom_models::ModelRecord> {
@@ -216,7 +235,11 @@ impl AppState {
     }
 
     pub fn last_inference(&self) -> Option<LastInference> {
-        self.inner.last_inference.read().ok().and_then(|s| s.clone())
+        self.inner
+            .last_inference
+            .read()
+            .ok()
+            .and_then(|s| s.clone())
     }
 
     pub fn log(&self, level: &str, target: &str, message: impl Into<String>) {
@@ -236,12 +259,7 @@ impl AppState {
             let mut interval = tokio::time::interval(std::time::Duration::from_millis(1500));
             loop {
                 interval.tick().await;
-                let pid = self_
-                    .inner
-                    .runtime_status
-                    .read()
-                    .ok()
-                    .and_then(|s| s.pid);
+                let pid = self_.inner.runtime_status.read().ok().and_then(|s| s.pid);
                 let mut monitor = self_.inner.monitor.lock().await;
                 let snap = monitor.sample(pid);
                 if let Some(rss) = snap.model_process_rss {
@@ -261,12 +279,14 @@ impl AppState {
         }
         let _ = std::thread::Builder::new()
             .name("atom-sampler".into())
-            .spawn(move || match tokio::runtime::Builder::new_current_thread()
-                .enable_time()
-                .build()
-            {
-                Ok(rt) => rt.block_on(task),
-                Err(err) => tracing::error!("memory sampler could not start: {err}"),
+            .spawn(move || {
+                match tokio::runtime::Builder::new_current_thread()
+                    .enable_time()
+                    .build()
+                {
+                    Ok(rt) => rt.block_on(task),
+                    Err(err) => tracing::error!("memory sampler could not start: {err}"),
+                }
             });
     }
 }

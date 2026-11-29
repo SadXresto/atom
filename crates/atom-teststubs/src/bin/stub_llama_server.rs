@@ -22,7 +22,14 @@ fn env_num(key: &str, default: u64) -> u64 {
 }
 
 const TOKENS: [&str; 8] = [
-    "The ", "answer ", "is ", "four", ", ", "because ", "2 + 2 = 4", ".",
+    "The ",
+    "answer ",
+    "is ",
+    "four",
+    ", ",
+    "because ",
+    "2 + 2 = 4",
+    ".",
 ];
 
 fn main() {
@@ -162,7 +169,9 @@ fn respond_json(stream: &mut TcpStream, status: u16, body: &str) -> std::io::Res
 
 fn token_list() -> Vec<String> {
     let count = env_num("ATOM_STUB_TOKENS", 4) as usize;
-    (0..count).map(|i| TOKENS[i % TOKENS.len()].to_string()).collect()
+    (0..count)
+        .map(|i| TOKENS[i % TOKENS.len()].to_string())
+        .collect()
 }
 
 fn stream_chat(stream: &mut TcpStream, body: &str) -> std::io::Result<()> {
@@ -216,5 +225,7 @@ fn complete(stream: &mut TcpStream) -> std::io::Result<()> {
 
 /// Minimal JSON string escaping for the stub's own fixed tokens.
 fn serde_escape(text: &str) -> String {
-    text.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n")
+    text.replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n")
 }

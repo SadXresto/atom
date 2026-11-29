@@ -10,6 +10,6 @@ pub mod runtime;
 
 pub use backend::{parse_quantize_formats, probe, BackendStatus, ToolInfo};
 pub use runtime::{
-    complete_at, stream_chat, ChatEvent, ChatMessage, ChatRequest, CompletionOutput, LoadOptions, Runtime,
-    RuntimeInfo, Usage,
+    complete_at, stream_chat, ChatEvent, ChatMessage, ChatRequest, CompletionOutput, LoadOptions,
+    Runtime, RuntimeInfo, Usage,
 };

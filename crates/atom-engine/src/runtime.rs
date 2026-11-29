@@ -77,15 +77,22 @@ impl AppState {
 
         let context_length = req.context_length.unwrap_or(cfg.context_length).max(128);
         let threads = req.threads.unwrap_or(cfg.threads).clamp(1, 512);
-        let kv_k = req.kv_cache_type_k.clone().unwrap_or(cfg.kv_cache_type_k.clone());
-        let kv_v = req.kv_cache_type_v.clone().unwrap_or(cfg.kv_cache_type_v.clone());
+        let kv_k = req
+            .kv_cache_type_k
+            .clone()
+            .unwrap_or(cfg.kv_cache_type_k.clone());
+        let kv_v = req
+            .kv_cache_type_v
+            .clone()
+            .unwrap_or(cfg.kv_cache_type_v.clone());
         let use_mmap = req.use_mmap.unwrap_or(cfg.use_mmap);
         let budget = req.memory_budget_mb.or(cfg.memory_budget_mb);
 
         let weights = record.summary.weights_bytes;
-        let kv = record
-            .summary
-            .estimate_kv_bytes(context_length as u64, kv_bytes_for(&kv_k).max(kv_bytes_for(&kv_v)));
+        let kv = record.summary.estimate_kv_bytes(
+            context_length as u64,
+            kv_bytes_for(&kv_k).max(kv_bytes_for(&kv_v)),
+        );
         let overhead = 320 * 1024 * 1024; // compute buffers and runtime bookkeeping
         let total = weights + kv.unwrap_or(0) + overhead;
         let system_available = {
@@ -152,7 +159,11 @@ impl AppState {
             *slot = status.clone();
         }
         self.inner.peak_rss.store(0, Ordering::SeqCst);
-        self.log("info", "runtime", format!("loaded {label} in {} ms", status.load_ms.unwrap_or(0)));
+        self.log(
+            "info",
+            "runtime",
+            format!("loaded {label} in {} ms", status.load_ms.unwrap_or(0)),
+        );
 
         Ok(LoadOutcome {
             status,
@@ -252,7 +263,9 @@ impl AppState {
             .map(|s| s.clone())
             .map_err(|_| AtomError::Internal("runtime status unavailable".into()))?;
         if !status.loaded {
-            return Err(AtomError::Conflict("load a model before starting a conversation".into()));
+            return Err(AtomError::Conflict(
+                "load a model before starting a conversation".into(),
+            ));
         }
         let base_url = status
             .base_url

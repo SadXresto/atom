@@ -35,7 +35,10 @@ pub enum JobStatus {
 
 impl JobStatus {
     pub fn is_terminal(self) -> bool {
-        matches!(self, JobStatus::Succeeded | JobStatus::Failed | JobStatus::Cancelled)
+        matches!(
+            self,
+            JobStatus::Succeeded | JobStatus::Failed | JobStatus::Cancelled
+        )
     }
 }
 
@@ -75,15 +78,28 @@ struct JobInner {
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum JobEvent {
-    Progress { id: String, stage: String, progress: f64 },
-    Log { id: String, log: JobLog },
-    Status { id: String, status: JobStatus, error: Option<String> },
+    Progress {
+        id: String,
+        stage: String,
+        progress: f64,
+    },
+    Log {
+        id: String,
+        log: JobLog,
+    },
+    Status {
+        id: String,
+        status: JobStatus,
+        error: Option<String>,
+    },
 }
 
 impl JobEvent {
     pub fn job_id(&self) -> &str {
         match self {
-            JobEvent::Progress { id, .. } | JobEvent::Log { id, .. } | JobEvent::Status { id, .. } => id,
+            JobEvent::Progress { id, .. }
+            | JobEvent::Log { id, .. }
+            | JobEvent::Status { id, .. } => id,
         }
     }
 }
@@ -118,7 +134,10 @@ impl JobStore {
     pub fn new() -> Self {
         let (bus, _) = broadcast::channel(1024);
         JobStore {
-            shared: Arc::new(Shared { jobs: Mutex::new(HashMap::new()), bus }),
+            shared: Arc::new(Shared {
+                jobs: Mutex::new(HashMap::new()),
+                bus,
+            }),
         }
     }
 
@@ -127,7 +146,12 @@ impl JobStore {
     }
 
     /// Create a queued job and return a handle for the worker task.
-    pub fn create(&self, kind: JobKind, title: impl Into<String>, params: serde_json::Value) -> (String, JobHandle) {
+    pub fn create(
+        &self,
+        kind: JobKind,
+        title: impl Into<String>,
+        params: serde_json::Value,
+    ) -> (String, JobHandle) {
         let id = uuid::Uuid::new_v4().to_string();
         let cancel = Arc::new(AtomicBool::new(false));
         let view = JobView {
@@ -147,13 +171,30 @@ impl JobStore {
         };
         self.shared.lock().insert(
             id.clone(),
-            JobInner { view, logs: Vec::new(), seq: 0, cancel: cancel.clone() },
+            JobInner {
+                view,
+                logs: Vec::new(),
+                seq: 0,
+                cancel: cancel.clone(),
+            },
         );
-        (id.clone(), JobHandle { id, shared: self.shared.clone(), cancel })
+        (
+            id.clone(),
+            JobHandle {
+                id,
+                shared: self.shared.clone(),
+                cancel,
+            },
+        )
     }
 
     pub fn list(&self) -> Vec<JobView> {
-        let mut jobs: Vec<JobView> = self.shared.lock().values().map(|j| j.view.clone()).collect();
+        let mut jobs: Vec<JobView> = self
+            .shared
+            .lock()
+            .values()
+            .map(|j| j.view.clone())
+            .collect();
         jobs.sort_by(|a, b| b.created_at.cmp(&a.created_at));
         jobs
     }
@@ -166,7 +207,13 @@ impl JobStore {
         self.shared
             .lock()
             .get(id)
-            .map(|j| j.logs.iter().filter(|l| l.seq > after_seq).cloned().collect())
+            .map(|j| {
+                j.logs
+                    .iter()
+                    .filter(|l| l.seq > after_seq)
+                    .cloned()
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
@@ -184,7 +231,10 @@ impl JobStore {
         self.shared
             .lock()
             .values()
-            .find(|j| j.view.kind == kind && matches!(j.view.status, JobStatus::Queued | JobStatus::Running))
+            .find(|j| {
+                j.view.kind == kind
+                    && matches!(j.view.status, JobStatus::Queued | JobStatus::Running)
+            })
             .map(|j| j.view.clone())
     }
 }
@@ -242,7 +292,10 @@ impl JobHandle {
             out = Some(log);
         });
         if let Some(log) = out {
-            let _ = self.shared.bus.send(JobEvent::Log { id: self.id.clone(), log });
+            let _ = self.shared.bus.send(JobEvent::Log {
+                id: self.id.clone(),
+                log,
+            });
         }
     }
 
@@ -263,7 +316,11 @@ impl JobHandle {
     }
 
     pub fn status(&self, status: JobStatus, error: Option<String>) {
-        let _ = self.shared.bus.send(JobEvent::Status { id: self.id.clone(), status, error });
+        let _ = self.shared.bus.send(JobEvent::Status {
+            id: self.id.clone(),
+            status,
+            error,
+        });
     }
 
     pub fn finish_ok(&self, result: serde_json::Value) {

@@ -29,28 +29,138 @@ pub const GGML_TYPE_Q4_K: u32 = 12;
 pub const GGML_TYPE_BF16: u32 = 30;
 
 const TABLE: &[GgmlType] = &[
-    GgmlType { id: 0, name: "F32", block: 1, size: 4 },
-    GgmlType { id: 1, name: "F16", block: 1, size: 2 },
-    GgmlType { id: 2, name: "Q4_0", block: 32, size: 18 },
-    GgmlType { id: 3, name: "Q4_1", block: 32, size: 20 },
-    GgmlType { id: 6, name: "Q5_0", block: 32, size: 22 },
-    GgmlType { id: 7, name: "Q5_1", block: 32, size: 24 },
-    GgmlType { id: 8, name: "Q8_0", block: 32, size: 34 },
-    GgmlType { id: 9, name: "Q8_1", block: 32, size: 36 },
-    GgmlType { id: 10, name: "Q2_K", block: 256, size: 84 },
-    GgmlType { id: 11, name: "Q3_K", block: 256, size: 110 },
-    GgmlType { id: 12, name: "Q4_K", block: 256, size: 144 },
-    GgmlType { id: 13, name: "Q5_K", block: 256, size: 176 },
-    GgmlType { id: 14, name: "Q6_K", block: 256, size: 210 },
-    GgmlType { id: 15, name: "Q8_K", block: 256, size: 292 },
-    GgmlType { id: 20, name: "IQ4_NL", block: 32, size: 18 },
-    GgmlType { id: 23, name: "IQ4_XS", block: 256, size: 136 },
-    GgmlType { id: 24, name: "I8", block: 1, size: 1 },
-    GgmlType { id: 25, name: "I16", block: 1, size: 2 },
-    GgmlType { id: 26, name: "I32", block: 1, size: 4 },
-    GgmlType { id: 27, name: "I64", block: 1, size: 8 },
-    GgmlType { id: 28, name: "F64", block: 1, size: 8 },
-    GgmlType { id: 30, name: "BF16", block: 1, size: 2 },
+    GgmlType {
+        id: 0,
+        name: "F32",
+        block: 1,
+        size: 4,
+    },
+    GgmlType {
+        id: 1,
+        name: "F16",
+        block: 1,
+        size: 2,
+    },
+    GgmlType {
+        id: 2,
+        name: "Q4_0",
+        block: 32,
+        size: 18,
+    },
+    GgmlType {
+        id: 3,
+        name: "Q4_1",
+        block: 32,
+        size: 20,
+    },
+    GgmlType {
+        id: 6,
+        name: "Q5_0",
+        block: 32,
+        size: 22,
+    },
+    GgmlType {
+        id: 7,
+        name: "Q5_1",
+        block: 32,
+        size: 24,
+    },
+    GgmlType {
+        id: 8,
+        name: "Q8_0",
+        block: 32,
+        size: 34,
+    },
+    GgmlType {
+        id: 9,
+        name: "Q8_1",
+        block: 32,
+        size: 36,
+    },
+    GgmlType {
+        id: 10,
+        name: "Q2_K",
+        block: 256,
+        size: 84,
+    },
+    GgmlType {
+        id: 11,
+        name: "Q3_K",
+        block: 256,
+        size: 110,
+    },
+    GgmlType {
+        id: 12,
+        name: "Q4_K",
+        block: 256,
+        size: 144,
+    },
+    GgmlType {
+        id: 13,
+        name: "Q5_K",
+        block: 256,
+        size: 176,
+    },
+    GgmlType {
+        id: 14,
+        name: "Q6_K",
+        block: 256,
+        size: 210,
+    },
+    GgmlType {
+        id: 15,
+        name: "Q8_K",
+        block: 256,
+        size: 292,
+    },
+    GgmlType {
+        id: 20,
+        name: "IQ4_NL",
+        block: 32,
+        size: 18,
+    },
+    GgmlType {
+        id: 23,
+        name: "IQ4_XS",
+        block: 256,
+        size: 136,
+    },
+    GgmlType {
+        id: 24,
+        name: "I8",
+        block: 1,
+        size: 1,
+    },
+    GgmlType {
+        id: 25,
+        name: "I16",
+        block: 1,
+        size: 2,
+    },
+    GgmlType {
+        id: 26,
+        name: "I32",
+        block: 1,
+        size: 4,
+    },
+    GgmlType {
+        id: 27,
+        name: "I64",
+        block: 1,
+        size: 8,
+    },
+    GgmlType {
+        id: 28,
+        name: "F64",
+        block: 1,
+        size: 8,
+    },
+    GgmlType {
+        id: 30,
+        name: "BF16",
+        block: 1,
+        size: 2,
+    },
 ];
 
 pub fn ggml_type(id: u32) -> Option<GgmlType> {
@@ -246,7 +356,9 @@ pub struct QuantizeCompatibility {
 }
 
 pub fn compatibility(dominant_type: u32, source_quant: &str) -> QuantizeCompatibility {
-    let name = ggml_type(dominant_type).map(|t| t.name).unwrap_or("unknown");
+    let name = ggml_type(dominant_type)
+        .map(|t| t.name)
+        .unwrap_or("unknown");
     match dominant_type {
         GGML_TYPE_F32 | GGML_TYPE_F16 | GGML_TYPE_BF16 => QuantizeCompatibility {
             quantizable: true,

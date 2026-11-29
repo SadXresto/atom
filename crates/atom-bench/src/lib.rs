@@ -12,7 +12,7 @@ pub mod suites;
 pub use report::render_markdown;
 pub use score::{score_output, Scoring};
 pub use store::{
-    CaseResult, Comparison, ComparisonStore, ComparisonSummary, ConsistencyResult, Environment, ModelRun,
-    RunSettings, SuiteResult,
+    CaseResult, Comparison, ComparisonStore, ComparisonSummary, ConsistencyResult, Environment,
+    ModelRun, RunSettings, SuiteResult,
 };
 pub use suites::{all_cases, suites, CaseDef};

@@ -25,7 +25,9 @@ pub struct BackendStatus {
 fn version_of(bin: &PathBuf) -> Option<String> {
     let mut command = std::process::Command::new(bin);
     command.arg("--version").stdin(Stdio::null());
-    let output = atom_core::process::hide_console(&mut command).output().ok()?;
+    let output = atom_core::process::hide_console(&mut command)
+        .output()
+        .ok()?;
     let mut text = String::from_utf8_lossy(&output.stdout).to_string();
     text.push_str(&String::from_utf8_lossy(&output.stderr));
     let line = text
@@ -93,7 +95,9 @@ pub fn parse_quantize_formats(help: &str) -> Vec<String> {
     for line in help.lines() {
         for name in known {
             // Only accept a token that is a standalone type name on the line.
-            if line.split_whitespace().any(|tok| tok.trim_matches(|c: char| !c.is_alphanumeric() && c != '_') == name)
+            if line
+                .split_whitespace()
+                .any(|tok| tok.trim_matches(|c: char| !c.is_alphanumeric() && c != '_') == name)
                 && !found.iter().any(|f| f == name)
             {
                 found.push(name.to_string());

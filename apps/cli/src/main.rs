@@ -4,7 +4,11 @@ use clap::{Parser, Subcommand};
 use std::time::Duration;
 
 #[derive(Parser)]
-#[command(name = "atom", about = "ATOM: local LLM optimization and benchmarking", version)]
+#[command(
+    name = "atom",
+    about = "ATOM: local LLM optimization and benchmarking",
+    version
+)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -57,8 +61,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let backend = state.backend();
             println!("ATOM {}", env!("CARGO_PKG_VERSION"));
             println!("data root: {}", state.paths().root.display());
-            println!("llama-server:  {}", backend.server.as_ref().map(|t| t.path.clone()).unwrap_or_else(|| "not found".into()));
-            println!("llama-quantize: {}", backend.quantize.as_ref().map(|t| t.path.clone()).unwrap_or_else(|| "not found".into()));
+            println!(
+                "llama-server:  {}",
+                backend
+                    .server
+                    .as_ref()
+                    .map(|t| t.path.clone())
+                    .unwrap_or_else(|| "not found".into())
+            );
+            println!(
+                "llama-quantize: {}",
+                backend
+                    .quantize
+                    .as_ref()
+                    .map(|t| t.path.clone())
+                    .unwrap_or_else(|| "not found".into())
+            );
             println!("inference ready: {}", backend.inference_ready);
             println!("compression ready: {}", backend.compression_ready);
             println!("models: {}", state.models().len());
@@ -90,15 +108,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         Commands::Formats { model_id } => {
-            let model = state
-                .model(&model_id)
-                .ok_or("model not in the library")?;
+            let model = state.model(&model_id).ok_or("model not in the library")?;
             let tool = state.tool();
             for format in atom_compression::formats_for(&tool, &model.summary, model.size_bytes) {
                 println!(
                     "{:<8} {:<10} {:>10}  {}",
                     format.name,
-                    if format.supported_for_source { "available" } else { "unavailable" },
+                    if format.supported_for_source {
+                        "available"
+                    } else {
+                        "unavailable"
+                    },
                     fmt_bytes(format.estimated_bytes),
                     format.note
                 );

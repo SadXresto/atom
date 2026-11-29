@@ -150,7 +150,10 @@ pub async fn run_quantize(job: &JobHandle, plan: &QuantizePlan) -> Result<Quanti
             .join("\n");
         return Err(AtomError::Backend(format!(
             "llama-quantize exited with {} after {} ms; partial output removed.\n{}",
-            status.code().map(|c| c.to_string()).unwrap_or_else(|| "a signal".into()),
+            status
+                .code()
+                .map(|c| c.to_string())
+                .unwrap_or_else(|| "a signal".into()),
             duration_ms,
             tail
         )));
@@ -166,7 +169,9 @@ pub async fn run_quantize(job: &JobHandle, plan: &QuantizePlan) -> Result<Quanti
     let produced_bytes = std::fs::metadata(output)?.len();
     if produced_bytes == 0 {
         cleanup_partial(output);
-        return Err(AtomError::Backend("llama-quantize produced an empty file".into()));
+        return Err(AtomError::Backend(
+            "llama-quantize produced an empty file".into(),
+        ));
     }
 
     job.progress("quantization finished, validating output", 0.97);
