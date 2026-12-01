@@ -41,6 +41,8 @@ cd apps/desktop && cargo build
 
 ```bash
 cargo test --workspace          # Rust unit/integration tests
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
 cd frontend && bun run typecheck
 ```
 
