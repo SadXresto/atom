@@ -114,6 +114,17 @@ datasets/            dataset copies imported into Micro projects
 
 Uninstalling the app leaves this folder untouched; delete it to remove all data.
 
+## Icons
+
+The window, installer and tray icons in `apps/desktop/icons/` all come from one
+definition in `scripts/make_icons.py`, which writes the Linux PNG sizes and a
+multi-resolution Windows `.ico` without any image library. Run it from the
+repository root after changing the mark:
+
+```bash
+python3 scripts/make_icons.py
+```
+
 ## Why the shell is a separate Cargo workspace
 
 `apps/desktop` is excluded from the root workspace so the portable crates, API and
