@@ -367,7 +367,7 @@ the build environment and what was not.
 | Runtime optimization | **Blocked** | No `llama-server`; stub tests cover load timing, streaming, cancellation and unload/reap |
 | Inference | **Blocked** | Same reason; the UI reports the binary as missing rather than simulating a reply |
 | Benchmarking | **Blocked** | Requires a model + backend; scoring and reporting are unit-tested |
-| Micro training (generative) | **Tested** | Real SGD run in this VM (loss 4.349 → validation 0.7096, perplexity 2.03) |
+| Micro training (generative) | **Tested** | Real SGD run in this VM — `atom-mlp-tiny`, 6 epochs, 3,000 windows/epoch (loss 4.349 → validation 0.7096, perplexity 2.03). The larger 110,896-parameter run is measured in [docs/TRAINING.md](docs/TRAINING.md) |
 | Micro classification | **Tested** | Live API: 600-row CSV → 420/90/90 split → 80 epochs → 87.8 % test accuracy → export validated and compiled |
 | Model export (classifier) | **Tested** | JSON reloaded and re-scored (90 rows, accuracy matched), C self-test compiled with `cc` and printed `predicted=heating actual=heating` |
 | Model export (generative) | **Tested** | Export bundle + host compile/benchmark from the existing Micro pipeline |
