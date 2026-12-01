@@ -346,6 +346,12 @@ cargo test --workspace     # 91 tests: parser, security, quantize, scoring, engi
 cd frontend && bun run typecheck && bun run build
 ```
 
+The same commands are gated in CI on every pull request:
+[.github/workflows/test.yml](.github/workflows/test.yml) runs
+`cargo test --workspace`, and [.github/workflows/lint.yml](.github/workflows/lint.yml)
+runs `cargo fmt --all -- --check` and
+`cargo clippy --workspace --all-targets -- -D warnings`.
+
 The classifier suite covers CSV quoting/newlines, type and missing-value
 profiling, the single split-assignment invariant (membership and the
 train/validation/test index vectors are one structure, and duplicate rows never
