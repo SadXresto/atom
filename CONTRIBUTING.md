@@ -4,6 +4,15 @@ Thanks for taking a look. ATOM is a small Rust + Tauri + React desktop app for
 running and benchmarking GGUF models locally. Contributions are welcome — bug
 reports, docs fixes, and focused features.
 
+## Where things live
+
+- `crates/` — the Rust core; `apps/api` and `apps/cli` are the transport surfaces.
+- `apps/desktop` — the Tauri shell, kept in its own Cargo workspace.
+- `frontend/` — the React UI the API embeds.
+- `docs/ARCHITECTURE.md` — crates, lifecycles and invariants.
+- `docs/TRAINING.md` — how the ATOM Micro trainers work and how they perform.
+- `docs/VERIFICATION.md` — what was measured here and what was not.
+
 ## Before you start
 
 - Open an issue first for anything larger than a one-line fix, so we can agree
