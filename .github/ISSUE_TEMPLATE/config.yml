@@ -1,0 +1,7 @@
+contact_links:
+  - name: Documentation and known limitations
+    url: https://github.com/SadXresto/atom#known-limitations
+    about: Build steps, supported formats and what is deliberately not implemented.
+  - name: Verification log
+    url: https://github.com/SadXresto/atom/blob/main/docs/VERIFICATION.md
+    about: What has been measured here, and what could not be run in this environment.
