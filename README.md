@@ -314,7 +314,7 @@ frontend/
   src/pages/        Onboarding, Overview, Library, Compression, RuntimeOptimization,
                     Comparison, Inference, Benchmarks, MicroProjects, MicroStudio,
                     Training, Distillation, Hardware, Deployment, Monitor, Settings
-docs/               architecture and verification notes
+docs/               architecture, verification and training notes
 ```
 
 ## Safety properties enforced in code
