@@ -336,7 +336,7 @@ docs/               architecture and verification notes
 ## Tests
 
 ```bash
-cargo test --workspace     # 89 tests: parser, security, quantize, scoring, engine jobs,
+cargo test --workspace     # 91 tests: parser, security, quantize, scoring, engine jobs,
                            # Micro training/export/quantization/classification, plus
                            # stub-driven process/streaming integration tests
 cd frontend && ./node_modules/.bin/tsc --noEmit && bun run build
