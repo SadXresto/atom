@@ -131,8 +131,10 @@ as an automated estimate everywhere it appears.
 `<ATOM_HOME>/micro/projects`, datasets are copied into `<ATOM_HOME>/datasets` and
 exports into `<ATOM_HOME>/micro/exports/<project>/<variant>`.
 
-The built-in model is a byte-level MLP: a 256×24 embedding, a 24→hidden→256
-network and a 24-byte causal context. Training is a real in-process mini-batch SGD
+The built-in model is a byte-level MLP with no embedding table and no tokenizer:
+the last C bytes (24 in the built-in specs) are one-hot encoded over the 256-byte
+vocabulary, a ReLU layer maps the 256·C inputs to H hidden units and an H→256
+softmax predicts the next byte. Training is a real in-process mini-batch SGD
 loop — no momentum and no gradient clipping, see `docs/TRAINING.md` — with a
 held-out split; loss, perplexity and top-1 are computed from the model.
 Quantization is symmetric per output row for int8/int4, and the reported loss
