@@ -134,9 +134,9 @@ exports into `<ATOM_HOME>/micro/exports/<project>/<variant>`.
 The built-in model is a byte-level MLP: a 256×24 embedding, a 24→hidden→256
 network and a 24-byte causal context. Training is a real in-process mini-batch SGD
 loop — no momentum and no gradient clipping, see `docs/TRAINING.md` — with a
-held-out split; loss, perplexity and top-1 are computed from the model. Quantization is symmetric per output row for int8/int4, and the
-reported loss delta comes from re-scoring the validation split with the quantized
-weights.
+held-out split; loss, perplexity and top-1 are computed from the model.
+Quantization is symmetric per output row for int8/int4, and the reported loss
+delta comes from re-scoring the validation split with the quantized weights.
 
 Export writes a self-contained C implementation plus a host harness, compiles it
 with the host C compiler and runs `--bench` to produce a real measurement. The
