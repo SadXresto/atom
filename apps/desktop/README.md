@@ -19,6 +19,12 @@ manually): [`.github/workflows/desktop.yml`](../../.github/workflows/desktop.yml
 builds on `windows-latest` and `ubuntu-22.04`, uploads the installers as
 artifacts and attaches them to the GitHub release.
 
+The version appears in four files and they have to agree before a release: the
+`[workspace.package] version` in the root `Cargo.toml`, `apps/desktop/Cargo.toml`,
+`apps/desktop/tauri.conf.json` and `frontend/package.json`. The installer file
+names are taken from `tauri.conf.json`, so a mismatch ships a mislabelled
+artifact.
+
 ## Build on Windows
 
 Prerequisites:
