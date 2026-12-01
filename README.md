@@ -339,7 +339,7 @@ docs/               architecture and verification notes
 cargo test --workspace     # 91 tests: parser, security, quantize, scoring, engine jobs,
                            # Micro training/export/quantization/classification, plus
                            # stub-driven process/streaming integration tests
-cd frontend && ./node_modules/.bin/tsc --noEmit && bun run build
+cd frontend && bun run typecheck && bun run build
 ```
 
 The classifier suite covers CSV quoting/newlines, type and missing-value
