@@ -233,6 +233,9 @@ pipeline, not a claim about any real dataset.
 React + TypeScript UI ──HTTP/SSE──> the same router in dev and desktop
 ```
 
+Crate-by-crate responsibilities and the invariants each crate keeps are in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Requires an external llama.cpp build
 
 ATOM does **not** ship or download inference binaries.
