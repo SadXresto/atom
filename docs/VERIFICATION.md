@@ -8,7 +8,7 @@ proven here; this file separates what was run from what was not.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Full workspace tests | `cargo test --workspace` | **81 passed, 0 failed** |
+| Full workspace tests | `cargo test --workspace` | **91 passed, 0 failed** |
 | GGUF parser (hooks, arrays, bounds, KV estimate) | `cargo test -p atom-models` | 12 passed |
 | Path allowlist / traversal / checksum | `cargo test -p atom-security` | 4 passed |
 | Quantize planning, argv, progress parsing, validation | `cargo test -p atom-compression` | 11 passed |
