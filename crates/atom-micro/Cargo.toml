@@ -2,6 +2,8 @@
 name = "atom-micro"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 atom-core = { path = "../atom-core" }

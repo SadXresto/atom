@@ -2,6 +2,8 @@
 name = "atom-teststubs"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
 publish = false
 description = "Test-only stand-ins for llama-quantize and llama-server (never shipped)"
 

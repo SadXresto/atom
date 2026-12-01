@@ -2,6 +2,8 @@
 name = "atom-api"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [features]
 # Compile the built UI into the binary. The desktop app enables this so a
