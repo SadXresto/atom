@@ -24,7 +24,7 @@ body:
         - Windows 11
         - Ubuntu / Debian
         - Other Linux
-        - macOS
+        - macOS (not built by this repo)
     validations:
       required: true
   - type: textarea
