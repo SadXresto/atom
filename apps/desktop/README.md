@@ -107,8 +107,9 @@ models/              imported GGUF files
 compressed/          quantization outputs and per-run logs
 benchmarks/          comparison JSON + Markdown reports
 conversations/       chat transcripts
-micro/               ATOM Micro projects and datasets
-exports/             Micro model/firmware exports
+micro/projects/      ATOM Micro projects
+micro/exports/       Micro model/firmware export bundles
+datasets/            dataset copies imported into Micro projects
 ```
 
 Uninstalling the app leaves this folder untouched; delete it to remove all data.
