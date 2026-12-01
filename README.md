@@ -1,6 +1,7 @@
 # ATOM — Adaptive Tiny Operating Model
 
 [![Installers](https://img.shields.io/github/actions/workflow/status/SadXresto/atom/desktop.yml?label=installers&logo=github)](https://github.com/SadXresto/atom/actions/workflows/desktop.yml)
+[![Tests](https://img.shields.io/github/actions/workflow/status/SadXresto/atom/test.yml?label=tests&logo=github)](https://github.com/SadXresto/atom/actions/workflows/test.yml)
 [![Release](https://img.shields.io/github/v/release/SadXresto/atom)](https://github.com/SadXresto/atom/releases/latest)
 [![License: MIT](https://img.shields.io/github/license/SadXresto/atom)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platform-Windows%2010%2F11%20%C2%B7%20Linux-blue)](#desktop-app-windows--linux)
