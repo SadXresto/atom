@@ -50,8 +50,10 @@ beyond compilation; see `docs/VERIFICATION.md` for what is and is not covered.
 ## Pull requests
 
 - Run the tests above before pushing.
-- The `Desktop installers` workflow runs on pull requests to `main` and on
-  version tags; a green run is expected for merge.
+- Three workflows run on pull requests to `main` and a green run is expected for
+  merge: `Lint` (`cargo fmt --all -- --check`, `cargo clippy --workspace
+  --all-targets -- -D warnings`), `Tests` (`cargo test --workspace`) and
+  `Desktop installers` (which also runs on `v*` tags).
 - Match the existing code style. Rust is formatted with `rustfmt`; TypeScript
   follows the project's existing conventions (no new lint/format tools please).
 - Commit messages: short imperative subject, optional body explaining *why*.
