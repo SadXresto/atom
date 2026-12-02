@@ -8,7 +8,7 @@ proven here; this file separates what was run from what was not.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Full workspace tests | `cargo test --workspace` | **91 passed, 0 failed** |
+| Full workspace tests | `cargo test --workspace` | **101 passed, 0 failed** |
 | GGUF parser (hooks, arrays, bounds, KV estimate) | `cargo test -p atom-models` | 12 passed |
 | Path allowlist / traversal / checksum | `cargo test -p atom-security` | 4 passed |
 | Quantize planning, argv, progress parsing, validation | `cargo test -p atom-compression` | 11 passed |
@@ -17,6 +17,7 @@ proven here; this file separates what was run from what was not.
 | Deterministic scoring + consistency | `cargo test -p atom-bench` | 6 passed |
 | Engine jobs end-to-end (import, refusal, backend gate) | `cargo test -p atom-engine --test engine` | 6 passed |
 | Engine end-to-end with both stub binaries | `cargo test -p atom-engine --test stub_backend` | 5 passed |
+| HTTP layer: deletion confirm, export download whitelist, error codes | `cargo test -p atom-api` | 10 passed |
 | Frontend typecheck | `npx tsc --noEmit` | clean |
 | Frontend typecheck after UI changes | `npx tsc --noEmit` | clean |
 | Frontend production build | `bun run build` | built, `frontend/dist` |

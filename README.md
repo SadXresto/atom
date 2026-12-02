@@ -340,17 +340,24 @@ docs/               architecture, verification and training notes
 ## Tests
 
 ```bash
-cargo test --workspace     # 91 tests: parser, security, quantize, scoring, engine jobs,
-                           # Micro training/export/quantization/classification, plus
-                           # stub-driven process/streaming integration tests
+cargo test --workspace     # 101 tests: parser, security, quantize, scoring, engine jobs,
+                           # Micro training/export/quantization/classification, HTTP-layer
+                           # API tests, plus stub-driven process/streaming integration tests
 cd frontend && bun run typecheck && bun run build
 ```
 
 The same commands are gated in CI on every pull request:
 [.github/workflows/test.yml](.github/workflows/test.yml) runs
-`cargo test --workspace`, and [.github/workflows/lint.yml](.github/workflows/lint.yml)
-runs `cargo fmt --all -- --check` and
+`cargo test --workspace` (including the `apps/api` router tests) and
+`bun run typecheck` in `frontend/`, and
+[.github/workflows/lint.yml](.github/workflows/lint.yml) runs
+`cargo fmt --all -- --check` and
 `cargo clippy --workspace --all-targets -- -D warnings`.
+
+The API suite drives the real router rather than calling handlers: it checks
+that deleting a model is refused unless `confirm` equals its id, that the Micro
+export download only serves names on the artifact whitelist, and that every
+`AtomError` variant maps to its documented status and stable code.
 
 The classifier suite covers CSV quoting/newlines, type and missing-value
 profiling, the single split-assignment invariant (membership and the
