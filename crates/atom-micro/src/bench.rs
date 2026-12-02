@@ -85,6 +85,23 @@ pub fn parse_report(path: &Path, source: &Path) -> Result<(String, String, Vec<D
                 index + 1
             )));
         }
+        /* Reject fabricated rates: anything above a billion tokens per second is
+         * not a measurement, and a rate/latency pair that disagree beyond a
+         * small tolerance is not a single honest measurement either. */
+        if tps > 1_000_000_000.0 {
+            return Err(AtomError::Invalid(format!(
+                "run {} reports tokens_per_second={tps}; that is not a credible measured rate",
+                index + 1
+            )));
+        }
+        let expected_latency = 1000.0 / tps;
+        let tolerance = (expected_latency * 0.05).max(0.5);
+        if (latency - expected_latency).abs() > tolerance {
+            return Err(AtomError::Invalid(format!(
+                "run {} reports tokens_per_second={tps} but latency_ms={latency}; the two must agree for a single measurement",
+                index + 1
+            )));
+        }
         let ram = run.ram_bytes.unwrap_or(0);
         let flash = run.flash_bytes.unwrap_or(0);
         if ram == 0 && flash == 0 {
@@ -171,6 +188,30 @@ mod tests {
         std::fs::write(
             &path,
             r#"{"device":"x","runs":[{"label":"a","tokens_per_second":0,"latency_ms":10,"ram_bytes":1}]}"#,
+        )
+        .unwrap();
+        assert!(parse_report(&path, &path).is_err());
+    }
+
+    #[test]
+    fn fabricated_absurd_rate_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("fab.json");
+        std::fs::write(
+            &path,
+            r#"{"device":"x","runs":[{"label":"a","tokens_per_second":2e11,"latency_ms":0.000005,"ram_bytes":1}]}"#,
+        )
+        .unwrap();
+        assert!(parse_report(&path, &path).is_err());
+    }
+
+    #[test]
+    fn inconsistent_rate_latency_pair_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("inc.json");
+        std::fs::write(
+            &path,
+            r#"{"device":"x","runs":[{"label":"a","tokens_per_second":1000.0,"latency_ms":100.0,"ram_bytes":1}]}"#,
         )
         .unwrap();
         assert!(parse_report(&path, &path).is_err());

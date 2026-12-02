@@ -256,6 +256,7 @@ const HOST_MAIN_C: &str = r#"/* Host harness for an exported ATOM Micro model.
  *   ./atom_model --bench 500     measure forward passes per second
  */
 #include "model.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -292,12 +293,25 @@ int main(int argc, char **argv) {
             total += iterations;
             elapsed = now_seconds() - start;
         } while (elapsed < 0.05 && total < 10000000);
-        double tps = total / (elapsed > 1e-9 ? elapsed : 1e-9);
+        /* Refuse to emit a fabricated rate: a broken or coarse clock can leave
+         * the measured window at (or indistinguishable from) zero, and a number
+         * we cannot trust is worse than no number at all. The importer rejects
+         * anything that is not a measured, finite, credible rate. */
+        if (!isfinite(elapsed) || elapsed <= 1e-9) {
+            fprintf(stderr, "atom_model: could not measure a reliable elapsed time; refusing to report a fabricated rate\n");
+            return 1;
+        }
+        double tps = (double)total / elapsed;
+        if (!isfinite(tps) || tps <= 0.0 || tps > 1000000000.0) {
+            fprintf(stderr, "atom_model: measured tokens_per_second is not credible (%.3f); refusing to report it\n", tps);
+            return 1;
+        }
+        double latency = 1000.0 / tps;
         printf("{\"device\":\"host-reference\",\"firmware\":\"atom-export\",\"runs\":[{"
                "\"label\":\"ATOM_BITS=%d\",\"tokens_per_second\":%.3f,\"latency_ms\":%.3f,"
                "\"ram_bytes\":%d,\"flash_bytes\":%d,"
                "\"notes\":\"measured by the exported host harness\"}]}\n",
-               ATOM_BITS, tps, 1000.0 / (tps > 1e-9 ? tps : 1e-9),
+               ATOM_BITS, tps, latency,
                ATOM_PARAMS * (ATOM_BITS / 8) + 4096, ATOM_PARAMS * (ATOM_BITS / 8));
         return 0;
     }
@@ -519,5 +533,10 @@ mod tests {
         assert!(report.files.iter().any(|f| f.name == "manifest.json"));
         assert!(report.total_bytes > 0);
         assert!(report.compile_check.is_some());
+        let check = report.compile_check.as_deref().unwrap_or("");
+        assert!(
+            check.contains("measured:"),
+            "host harness did not emit a measured report: {check}"
+        );
     }
 }
