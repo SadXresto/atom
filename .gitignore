@@ -1,6 +1,7 @@
 /target
 apps/desktop/target
 **/node_modules
+__pycache__/
 frontend/dist
 .run/
 *.log

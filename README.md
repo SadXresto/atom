@@ -340,7 +340,7 @@ docs/               architecture, verification and training notes
 ## Tests
 
 ```bash
-cargo test --workspace     # 101 tests: parser, security, quantize, scoring, engine jobs,
+cargo test --workspace     # 102 tests: parser, security, quantize, scoring, engine jobs,
                            # Micro training/export/quantization/classification, HTTP-layer
                            # API tests, plus stub-driven process/streaming integration tests
 cd frontend && bun run typecheck && bun run build

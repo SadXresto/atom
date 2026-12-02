@@ -333,6 +333,118 @@ async fn export_download_requires_an_export_and_serves_whitelisted_files() {
 }
 
 #[tokio::test]
+async fn export_download_refuses_encoded_parent_traversal() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = state_in(dir.path());
+    let app = router(state.clone());
+
+    let mut project = state
+        .inner
+        .micro
+        .create("Traversal test", "", "testing", "esp32s3")
+        .expect("project is created");
+
+    // A real export next to a file that must never be downloadable: the export
+    // directory holds `model.bin`, and the secret sits one level above it. A
+    // decoded `../` segment would reach it if the whitelist were bypassable.
+    let export_dir = dir.path().join("micro").join("exports").join(&project.id);
+    std::fs::create_dir_all(&export_dir).unwrap();
+    std::fs::write(export_dir.join("model.bin"), b"ATOMQ1-weights").unwrap();
+    let secret = export_dir.parent().unwrap().join("secrets.env");
+    std::fs::write(&secret, b"ATOM_HOME=/root/real-home\n").unwrap();
+    project.export = Some(ExportReport {
+        dir: export_dir.display().to_string(),
+        created_at: "2026-01-01T00:00:00+00:00".into(),
+        files: Vec::new(),
+        manifest_path: export_dir.join("manifest.json").display().to_string(),
+        manifest_sha256: "0".repeat(64),
+        quant_format: "int8".into(),
+        compile_check: None,
+        total_bytes: 0,
+    });
+    state
+        .inner
+        .micro
+        .save(&mut project)
+        .expect("the project record is saved");
+
+    // Every spelling that could decode into a parent segment, including one that
+    // would reach a whitelisted file name from outside the export directory.
+    let attempts = [
+        "..%2Fsecrets.env",
+        "..%2F..%2F..%2Fsecrets.env",
+        "%2E%2E%2Fsecrets.env",
+        "..%2Fmodel.bin",
+        "%2e%2e%5cmodel.bin",
+        "..%5Csecrets.env",
+        "model.bin%00.txt",
+    ];
+    for name in attempts {
+        let reply = call(
+            &app,
+            get(&format!("/api/micro/projects/{}/files/{name}", project.id)),
+        )
+        .await;
+        assert!(
+            !reply.status.is_success(),
+            "{name} must not be served, got {}",
+            reply.status
+        );
+        assert!(
+            !reply.text().contains("ATOM_HOME"),
+            "{name} leaked the file above the export directory"
+        );
+        assert!(
+            !reply.text().contains("ATOMQ1-weights"),
+            "{name} served weights under a traversed name"
+        );
+    }
+
+    // The unescaped attempt is refused by the whitelist as well.
+    let reply = call(
+        &app,
+        get(&format!(
+            "/api/micro/projects/{}/files/..%2F..%2Fsecrets.env",
+            project.id
+        )),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::FORBIDDEN);
+    assert_eq!(reply.json()["code"], json!("forbidden"));
+
+    // The extractor percent-decodes before the whitelist runs, which is what
+    // makes the attempts above real traversal strings: a percent-encoded
+    // whitelisted name is served as that file.
+    let reply = call(
+        &app,
+        get(&format!(
+            "/api/micro/projects/{}/files/model%2Ebin",
+            project.id
+        )),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(reply.body, b"ATOMQ1-weights");
+
+    // The honest download of the same export still works, so the refusal above
+    // is the name check and not a broken route.
+    let reply = call(
+        &app,
+        get(&format!(
+            "/api/micro/projects/{}/files/model.bin",
+            project.id
+        )),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(reply.body, b"ATOMQ1-weights");
+    assert!(
+        secret.is_file(),
+        "the file above the export dir is untouched"
+    );
+}
+
+#[tokio::test]
 async fn download_of_a_missing_project_is_404() {
     let dir = tempfile::tempdir().unwrap();
     let app = router(state_in(dir.path()));
