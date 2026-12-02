@@ -8,7 +8,7 @@ proven here; this file separates what was run from what was not.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Full workspace tests | `cargo test --workspace` | **101 passed, 0 failed** |
+| Full workspace tests | `cargo test --workspace` | **102 passed, 0 failed** |
 | GGUF parser (hooks, arrays, bounds, KV estimate) | `cargo test -p atom-models` | 12 passed |
 | Path allowlist / traversal / checksum | `cargo test -p atom-security` | 4 passed |
 | Quantize planning, argv, progress parsing, validation | `cargo test -p atom-compression` | 11 passed |
@@ -17,13 +17,13 @@ proven here; this file separates what was run from what was not.
 | Deterministic scoring + consistency | `cargo test -p atom-bench` | 6 passed |
 | Engine jobs end-to-end (import, refusal, backend gate) | `cargo test -p atom-engine --test engine` | 6 passed |
 | Engine end-to-end with both stub binaries | `cargo test -p atom-engine --test stub_backend` | 5 passed |
-| HTTP layer: deletion confirm, export download whitelist, error codes | `cargo test -p atom-api` | 10 passed |
+| HTTP layer: deletion confirm, export download whitelist (incl. encoded `../`), error codes | `cargo test -p atom-api` | 11 passed |
 | Frontend typecheck | `npx tsc --noEmit` | clean |
 | Frontend typecheck after UI changes | `npx tsc --noEmit` | clean |
 | Frontend production build | `bun run build` | built, `frontend/dist` |
 | API + built UI served | `curl :8787/`, `/api/health`, `/api/models` | 200 text/html, JSON OK |
 | All routes render | Playwright over the dev preview, 1440×950 and mobile width | no page errors, no horizontal overflow |
-| Micro API workflow | `.run/e2e_micro.py` against a live API | project → dataset → train → evaluate → int8 → memory → export → host bench → import → infer all succeeded (numbers below) |
+| Micro API workflow | `scripts/e2e_micro.py` against a live API | project → dataset → train → evaluate → int8 → memory → export → host bench → import → infer all succeeded (numbers below) |
 | CLI | `atom status` | reports both binaries missing and ready=false |
 
 ### What the stub-driven tests actually prove
@@ -75,16 +75,39 @@ under test is unchanged.
 | Evaluation | 1,640 held-out windows, perplexity 2.017 |
 | int8 quantization | 45,248 weight bytes, 3.83× smaller than f32, loss delta +0.0006 |
 | RAM/flash plan (ESP32-S3) | fits: 42.20 KiB RAM (8%), 380 KiB flash (4.6%) |
-| Export | 7 files, 194,156 bytes, SHA-256 manifest |
-| Host compile check | `cc` compiled the exported runtime and measured 210,084 tok/s (1-byte MLP, host reference) |
-| Device report import | 1 run accepted (176,678 tok/s, 0.01 ms, 46.27 KiB); malformed or zero numbers refused |
-| Inference | 64-byte completion measured in 7 ms |
+| Export | 7 files, 194,786 bytes, SHA-256 manifest |
+| Host compile check | `cc` compiled the exported runtime and measured 240,000 tok/s (1-byte MLP, host reference) |
+| Device report import | 1 run accepted (226,667 tok/s, 0.004 ms, 46.27 KiB); malformed or zero numbers refused |
+| Inference | 64-byte completion measured in 6 ms |
 | Missing PlatformIO | build endpoint returns HTTP 503 `unavailable` before starting a job |
 | Missing teacher | distillation returns HTTP 503 with the exact requirement |
 
 Training loss, perplexity and quantization deltas are computed from the model; they
 are not constants in the response. The host throughput reflects a tiny model on
 this VM, not a microcontroller.
+
+To reproduce the workflow, run the checked-in script against a freshly built API
+with a scratch home (it writes its synthetic dataset there, so your own library is
+untouched):
+
+```bash
+cargo build --release -p atom-api
+ATOM_HOME=/tmp/atom-e2e ATOM_PORT=8799 ./target/release/atom-api
+# in a second shell
+ATOM_HOME=/tmp/atom-e2e python3 scripts/e2e_micro.py
+```
+
+Every number it prints is read back from an API response; on this VM it is
+expected to stop short of the firmware build and distillation, which return 503
+because PlatformIO and a teacher model are absent. Those two refusals are printed
+too, so a run that "passes" cannot hide a missing tool.
+
+Checking the script in surfaced one real defect. A few hundred forward passes can
+be shorter than one `clock()` tick, so the exported host harness measured a zero
+window and printed `latency_ms: 0.000` with an invented rate; ATOM refused it, as
+the validation rules say it must. The harness now repeats its batch until at least
+50 ms is measured (capped so a broken clock cannot hang it), which is why the two
+host numbers above are a measured rate and not a rounded-off one.
 
 ## ATOM Micro not executed here
 

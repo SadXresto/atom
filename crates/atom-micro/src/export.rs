@@ -262,7 +262,9 @@ const HOST_MAIN_C: &str = r#"/* Host harness for an exported ATOM Micro model.
 #include <time.h>
 
 static double now_seconds(void) {
-    /* Portable CPU clock: no POSIX feature-test macros required. */
+    /* Portable CPU clock: no POSIX feature-test macros required. Its resolution
+     * is coarse on some systems, so --bench repeats batches below instead of
+     * trusting a window that may round to zero. */
     return (double)clock() / (double)CLOCKS_PER_SEC;
 }
 
@@ -275,13 +277,22 @@ int main(int argc, char **argv) {
         float logits[ATOM_VOCAB];
         for (int i = 0; i < ATOM_CONTEXT; i++) window[i] = ' ';
         double start = now_seconds();
-        for (int i = 0; i < iterations; i++) {
-            window[i % ATOM_CONTEXT] = (uint8_t)('a' + (i % 26));
-            atom_forward(window, logits);
-            window[(i + 1) % ATOM_CONTEXT] = (uint8_t)(i % 256);
-        }
-        double elapsed = now_seconds() - start;
-        double tps = iterations / (elapsed > 1e-9 ? elapsed : 1e-9);
+        int total = 0;
+        double elapsed = 0.0;
+        /* A few hundred forward passes can be shorter than one clock tick, and a
+         * zero window would turn a measurement into a fabricated rate (ATOM
+         * refuses a zero latency). Keep running batches until at least 50 ms is
+         * measured, with a work cap so a broken clock cannot hang the harness. */
+        do {
+            for (int i = 0; i < iterations; i++) {
+                window[i % ATOM_CONTEXT] = (uint8_t)('a' + (i % 26));
+                atom_forward(window, logits);
+                window[(i + 1) % ATOM_CONTEXT] = (uint8_t)(i % 256);
+            }
+            total += iterations;
+            elapsed = now_seconds() - start;
+        } while (elapsed < 0.05 && total < 10000000);
+        double tps = total / (elapsed > 1e-9 ? elapsed : 1e-9);
         printf("{\"device\":\"host-reference\",\"firmware\":\"atom-export\",\"runs\":[{"
                "\"label\":\"ATOM_BITS=%d\",\"tokens_per_second\":%.3f,\"latency_ms\":%.3f,"
                "\"ram_bytes\":%d,\"flash_bytes\":%d,"
