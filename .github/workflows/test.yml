@@ -26,3 +26,24 @@ jobs:
       # suite needs no extra setup steps.
       - name: Run the workspace test suite
         run: cargo test --workspace
+
+  frontend:
+    name: frontend typecheck
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # `vite build` strips types without checking them, so the desktop job can
+      # bundle a UI that does not typecheck. This job is the gate CONTRIBUTING
+      # asks contributors to satisfy locally.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck the interface
+        working-directory: frontend
+        run: bun run typecheck
