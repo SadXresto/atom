@@ -155,8 +155,12 @@ crates and the job system.
   specialist for small, well-scoped corpora rather than a general assistant.
 - Transformer catalogue entries are listed but disabled unless a PyTorch
   toolchain is present; ATOM never simulates a transformer run.
-- The classifier is linear. It underfits strongly non-linear problems and its
-  probabilities are not calibrated.
+- The classifier is linear. It underfits strongly non-linear problems.
+- Probabilities are calibrated with one softmax temperature fitted on the
+  validation split. The report shows test Brier score and expected calibration
+  error before and after calibration. This corrects overall confidence, not
+  per-class bias, and a small validation split can fit a temperature that does
+  not improve the test scores — both values stay visible.
 - `windows_per_epoch` is a training budget, not a quality guarantee; more epochs
   do not necessarily help a corpus that is too small for the context length.
 

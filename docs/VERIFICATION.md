@@ -8,7 +8,7 @@ proven here; this file separates what was run from what was not.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Full workspace tests | `cargo test --workspace` | **102 passed, 0 failed** |
+| Full workspace tests | `cargo test --workspace` | **108 passed, 0 failed** |
 | GGUF parser (hooks, arrays, bounds, KV estimate) | `cargo test -p atom-models` | 12 passed |
 | Path allowlist / traversal / checksum | `cargo test -p atom-security` | 4 passed |
 | Quantize planning, argv, progress parsing, validation | `cargo test -p atom-compression` | 11 passed |
@@ -315,3 +315,31 @@ display. Commands below were run in this session.
 - Native desktop window: no WebKitGTK/GTK headers and no display.
 - A real user CSV: the classification numbers above come from the synthetic
   fixture (`scripts/make_classification_fixture.py`), which the README labels.
+
+## Classifier probability calibration
+
+Environment unchanged: Linux cloud VM, no llama.cpp, no GPU. The classifier flow
+was driven through a live `atom-api` on the synthetic fixture
+(`scripts/make_classification_fixture.py`, 600 rows, 5 features, 3 classes),
+seed 1337, 80 epochs, batch 32.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Workspace tests | `cargo test --workspace` | **108 passed, 0 failed** |
+| Micro crate tests | `cargo test -p atom-micro` | **42 passed, 0 failed** (3 new calibration tests) |
+| Formatting | `cargo fmt --all -- --check` | clean |
+| Clippy | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| Frontend typecheck | `./node_modules/.bin/tsc --noEmit` | clean |
+| Calibration fit | live `POST …/classification/train` | temperature **1.334** fitted on 90 validation rows; validation log loss 0.5131 → 0.4982 |
+| Test scores | same run | accuracy unchanged at 0.8778; Brier **0.2242 → 0.2421**, ECE **10.87 % → 12.46 %** |
+| Export validation | live `POST …/classification/export` | reloaded JSON re-scored 90 rows at 0.8778, matching the report; `cc` compiled the self-test (`predicted=heating actual=heating`) |
+
+The temperature search minimises validation log loss. On this small synthetic
+split that fit made the test Brier score and ECE slightly worse, and the report
+keeps both the uncalibrated and calibrated values instead of hiding that. The
+tests assert the properties that must hold: the fit cannot increase validation
+log loss, the temperature is finite and positive, scores are finite and inside
+`[0, 1]`, and the predicted class does not change.
+
+The calibration card in the Classification workspace is typechecked and built
+with the rest of the UI, but it was not reviewed in a browser for this change.

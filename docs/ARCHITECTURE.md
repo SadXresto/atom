@@ -93,7 +93,10 @@ Nothing else exists that could claim progress, so nothing else does.
    reproducible; the optimiser never sees the test split.
 4. Metrics are computed from predictions of the saved weights. The report keeps
    train, validation and test metrics separate, including per-class precision,
-   recall and F1 plus the confusion matrix.
+   recall and F1 plus the confusion matrix. One softmax temperature is fitted on
+   the validation split by minimising log loss; Brier score and expected
+   calibration error are then measured on the test split before and after that
+   temperature is applied. The predicted class never changes.
 5. `POST …/classification/export` writes the JSON checkpoint, a C header, a
    self-test, a README and a SHA-256 manifest. The JSON is reloaded and re-scored
    before the export is reported; a host `cc` compiles and runs the self-test when

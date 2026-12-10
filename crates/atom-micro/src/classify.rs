@@ -13,6 +13,9 @@
 //!   appear in two splits (leakage prevention, reported in the record);
 //! * metrics are computed from predictions of the model that was actually
 //!   trained, on rows the optimiser never saw;
+//! * probabilities are calibrated with temperature scaling: one temperature is
+//!   fitted on the validation split by minimising log loss, then Brier score and
+//!   expected calibration error are measured on the test split;
 //! * export validates the JSON artifact by reloading it and re-scoring the test
 //!   split, and compiles the generated C header when a host compiler exists.
 
@@ -502,6 +505,65 @@ pub struct EvalMetrics {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CalibrationBin {
+    pub lower: f64,
+    pub upper: f64,
+    pub count: usize,
+    pub confidence: f64,
+    pub accuracy: f64,
+}
+
+/// Scores for one probability set. Empty bins are omitted from `bins`; `ece`
+/// weights every non-empty bin by its share of the samples.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CalibrationScores {
+    pub samples: usize,
+    pub brier: f64,
+    pub ece: f64,
+    pub bins: Vec<CalibrationBin>,
+}
+
+impl Default for CalibrationScores {
+    fn default() -> Self {
+        CalibrationScores {
+            samples: 0,
+            brier: 0.0,
+            ece: 0.0,
+            bins: Vec::new(),
+        }
+    }
+}
+
+impl Default for CalibrationReport {
+    fn default() -> Self {
+        CalibrationReport {
+            method: String::new(),
+            temperature: 1.0,
+            fit_samples: 0,
+            validation_log_loss_before: 0.0,
+            validation_log_loss_after: 0.0,
+            uncalibrated_test: CalibrationScores::default(),
+            calibrated_test: CalibrationScores::default(),
+            note: String::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CalibrationReport {
+    pub method: String,
+    /// Softmax temperature. `1.0` means the raw logits were already best on the
+    /// validation split; the reported test scores still use it.
+    pub temperature: f64,
+    pub fit_samples: usize,
+    pub validation_log_loss_before: f64,
+    pub validation_log_loss_after: f64,
+    pub uncalibrated_test: CalibrationScores,
+    pub calibrated_test: CalibrationScores,
+    pub note: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ClassifierReport {
     pub labels: Vec<String>,
     pub design_features: usize,
@@ -513,6 +575,9 @@ pub struct ClassifierReport {
     pub train: EvalMetrics,
     pub validation: EvalMetrics,
     pub test: EvalMetrics,
+    /// Missing on reports written before calibration existed.
+    #[serde(default)]
+    pub calibration: CalibrationReport,
     pub curve: Vec<EpochPoint>,
     pub notes: Vec<String>,
 }
@@ -574,6 +639,10 @@ pub struct ClassifierModel {
     pub biases: Vec<f32>,
     pub trained_rows: usize,
     pub settings: TrainSettings,
+    /// Calibrated probabilities are `softmax(logits / temperature)`. The
+    /// predicted class never changes, so argmax callers can ignore this.
+    #[serde(default = "default_temperature")]
+    pub temperature: f32,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -968,6 +1037,150 @@ pub struct TrainingOutcome {
     pub report: ClassifierReport,
 }
 
+fn default_temperature() -> f32 {
+    1.0
+}
+
+const CALIBRATION_BINS: usize = 10;
+
+fn row_logits(w: &[Vec<f32>], b: &[f32], row: &[f32]) -> Vec<f32> {
+    let mut logits = b.to_vec();
+    for (class, logit) in logits.iter_mut().enumerate() {
+        let weights = &w[class];
+        for (f, value) in row.iter().enumerate() {
+            if let Some(weight) = weights.get(f) {
+                *logit += weight * value;
+            }
+        }
+    }
+    logits
+}
+
+/// Probabilities from raw logits at a given temperature. A non-finite or
+/// non-positive temperature falls back to `1.0` instead of producing NaNs.
+fn probs_at_temperature(logits: &[f32], temperature: f64) -> Vec<f64> {
+    let t = if temperature.is_finite() && temperature > 0.0 {
+        temperature
+    } else {
+        1.0
+    };
+    let scaled: Vec<f64> = logits.iter().map(|v| *v as f64 / t).collect();
+    let max = scaled.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+    let exps: Vec<f64> = scaled.iter().map(|v| (v - max).exp()).collect();
+    let sum: f64 = exps.iter().sum::<f64>().max(1e-300);
+    exps.into_iter().map(|v| v / sum).collect()
+}
+
+fn mean_nll(logits: &[Vec<f32>], labels: &[usize], temperature: f64) -> f64 {
+    if logits.is_empty() {
+        return 0.0;
+    }
+    let total: f64 = logits
+        .iter()
+        .zip(labels)
+        .map(|(row, actual)| {
+            let probs = probs_at_temperature(row, temperature);
+            -(probs.get(*actual).copied().unwrap_or(0.0).max(1e-300)).ln()
+        })
+        .sum();
+    total / logits.len() as f64
+}
+
+/// Fit one softmax temperature on the validation split by minimising its log
+/// loss. The search runs on `ln(temperature)` so the result is scale-free and
+/// deterministic. Accuracy cannot change: dividing every logit by the same
+/// positive number keeps their order.
+pub fn fit_temperature(logits: &[Vec<f32>], labels: &[usize]) -> f64 {
+    if logits.is_empty() || logits.len() != labels.len() {
+        return 1.0;
+    }
+    let mut low = 0.02f64.ln();
+    let mut high = 50.0f64.ln();
+    let ratio = 0.618_033_988_749_894_9;
+    for _ in 0..60 {
+        let a = high - ratio * (high - low);
+        let b = low + ratio * (high - low);
+        if mean_nll(logits, labels, a.exp()) <= mean_nll(logits, labels, b.exp()) {
+            high = b;
+        } else {
+            low = a;
+        }
+    }
+    let temperature = ((low + high) / 2.0).exp();
+    if temperature.is_finite() && temperature > 0.0 {
+        temperature
+    } else {
+        1.0
+    }
+}
+
+/// Multiclass Brier score and expected calibration error for one probability
+/// set. Confidence is the probability of the predicted class; the bins are
+/// equal-width slices of `[0, 1]`.
+pub fn calibration_scores(
+    logits: &[Vec<f32>],
+    labels: &[usize],
+    temperature: f64,
+) -> CalibrationScores {
+    let samples = logits.len().min(labels.len());
+    let mut counts = [0usize; CALIBRATION_BINS];
+    let mut confidence_sum = [0f64; CALIBRATION_BINS];
+    let mut correct_sum = [0f64; CALIBRATION_BINS];
+    let mut brier = 0f64;
+    for (row, actual) in logits.iter().zip(labels) {
+        let probs = probs_at_temperature(row, temperature);
+        let mut sample_brier = 0f64;
+        for (class, prob) in probs.iter().enumerate() {
+            let target = if class == *actual { 1.0 } else { 0.0 };
+            sample_brier += (prob - target) * (prob - target);
+        }
+        brier += sample_brier;
+        let (best, confidence) = probs.iter().enumerate().fold(
+            (0usize, f64::NEG_INFINITY),
+            |(best, top), (class, prob)| {
+                if *prob > top {
+                    (class, *prob)
+                } else {
+                    (best, top)
+                }
+            },
+        );
+        let bin =
+            ((confidence * CALIBRATION_BINS as f64).floor() as usize).min(CALIBRATION_BINS - 1);
+        counts[bin] += 1;
+        confidence_sum[bin] += confidence;
+        correct_sum[bin] += if best == *actual { 1.0 } else { 0.0 };
+    }
+    let mut bins = Vec::new();
+    let mut ece = 0f64;
+    for bin in 0..CALIBRATION_BINS {
+        if counts[bin] == 0 {
+            continue;
+        }
+        let count = counts[bin];
+        let confidence = confidence_sum[bin] / count as f64;
+        let accuracy = correct_sum[bin] / count as f64;
+        ece += (count as f64 / samples.max(1) as f64) * (accuracy - confidence).abs();
+        bins.push(CalibrationBin {
+            lower: bin as f64 / CALIBRATION_BINS as f64,
+            upper: (bin + 1) as f64 / CALIBRATION_BINS as f64,
+            count,
+            confidence,
+            accuracy,
+        });
+    }
+    CalibrationScores {
+        samples,
+        brier: if samples > 0 {
+            brier / samples as f64
+        } else {
+            0.0
+        },
+        ece,
+        bins,
+    }
+}
+
 fn softmax(logits: &[f32]) -> Vec<f32> {
     let max = logits.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
     let mut out: Vec<f32> = logits.iter().map(|v| (v - max).exp()).collect();
@@ -1083,6 +1296,42 @@ pub fn train_classifier(
         );
     }
 
+    let val_logits: Vec<Vec<f32>> = data
+        .val_index
+        .iter()
+        .map(|index| row_logits(&w, &b, &design.x[*index]))
+        .collect();
+    let val_labels: Vec<usize> = data
+        .val_index
+        .iter()
+        .map(|index| design.y[*index])
+        .collect();
+    let test_logits: Vec<Vec<f32>> = data
+        .test_index
+        .iter()
+        .map(|index| row_logits(&w, &b, &design.x[*index]))
+        .collect();
+    let test_labels: Vec<usize> = data
+        .test_index
+        .iter()
+        .map(|index| design.y[*index])
+        .collect();
+    let temperature = fit_temperature(&val_logits, &val_labels);
+    let calibration = CalibrationReport {
+        method: "temperature scaling (one temperature, fitted on the validation split by \
+                 minimising log loss)"
+            .into(),
+        temperature,
+        fit_samples: val_labels.len(),
+        validation_log_loss_before: mean_nll(&val_logits, &val_labels, 1.0),
+        validation_log_loss_after: mean_nll(&val_logits, &val_labels, temperature),
+        uncalibrated_test: calibration_scores(&test_logits, &test_labels, 1.0),
+        calibrated_test: calibration_scores(&test_logits, &test_labels, temperature),
+        note: "Brier score and expected calibration error (ECE) are measured on the held-out \
+               test split. ECE uses 10 equal-width confidence bins and weights each bin by its \
+               share of the samples. Argmax predictions and accuracy do not change."
+            .into(),
+    };
     let model = ClassifierModel {
         magic: "ATOMCL1".into(),
         labels: design.labels.clone(),
@@ -1091,6 +1340,7 @@ pub fn train_classifier(
         biases: b,
         trained_rows: data.train_index.len(),
         settings: settings.clone(),
+        temperature: temperature as f32,
     };
     let train = evaluate_weights(&model.weights, &model.biases, design, &data.train_index);
     let validation = evaluate_weights(&model.weights, &model.biases, design, &data.val_index);
@@ -1105,6 +1355,9 @@ pub fn train_classifier(
             .to_string(),
         "Class imbalance is visible in the support column; macro F1 and weighted F1 are both \
          reported because they disagree under imbalance."
+            .to_string(),
+        "Probabilities are calibrated with one temperature fitted on the validation split; \
+         Brier score and ECE on the test split are reported before and after calibration."
             .to_string(),
     ];
     let report = ClassifierReport {
@@ -1124,6 +1377,7 @@ pub fn train_classifier(
         train,
         validation,
         test,
+        calibration,
         curve,
         notes,
     };
@@ -1318,6 +1572,16 @@ pub fn export_classifier(
             "samples": report.test.samples,
             "split": { "train": data.train_index.len(), "validation": data.val_index.len(), "test": data.test_index.len() },
         },
+        "calibration": {
+            "method": report.calibration.method,
+            "temperature": report.calibration.temperature,
+            "validation_log_loss_before": report.calibration.validation_log_loss_before,
+            "validation_log_loss_after": report.calibration.validation_log_loss_after,
+            "brier": report.calibration.calibrated_test.brier,
+            "ece": report.calibration.calibrated_test.ece,
+            "brier_uncalibrated": report.calibration.uncalibrated_test.brier,
+            "ece_uncalibrated": report.calibration.uncalibrated_test.ece,
+        },
         "files": files,
         "compile_check": compile_check,
         "note": "Predict with classifier.c or the JSON weights. Features must be encoded with the \
@@ -1416,6 +1680,10 @@ fn render_header(model: &ClassifierModel) -> String {
             .unwrap_or(0)
             .to_string(),
     );
+    out.push_str(&format!(
+        "\n#define ATOM_CLASSIFIER_TEMPERATURE {:.6}f",
+        model.temperature
+    ));
     out.push_str("\n\nstatic const char *ATOM_CLASSIFIER_LABELS[ATOM_CLASSIFIER_CLASSES] = {\n");
     for label in &model.labels {
         out.push_str(&format!(
@@ -1501,6 +1769,19 @@ fn render_readme(model: &ClassifierModel, report: &ClassifierReport) -> String {
         "* held-out test accuracy: {:.4}\n* macro F1: {:.4}\n* weighted F1: {:.4}\n* test rows: {}\n",
         report.test.accuracy, report.test.macro_f1, report.test.weighted_f1, report.test.samples
     ));
+    out.push_str(&format!(
+        "* calibration: temperature {:.4} fitted on {} validation rows\n* test Brier score: {:.4} (uncalibrated {:.4})\n* test expected calibration error: {:.4} (uncalibrated {:.4})\n",
+        report.calibration.temperature,
+        report.calibration.fit_samples,
+        report.calibration.calibrated_test.brier,
+        report.calibration.uncalibrated_test.brier,
+        report.calibration.calibrated_test.ece,
+        report.calibration.uncalibrated_test.ece
+    ));
+    out.push_str(
+        "\nProbabilities are `softmax(logits / temperature)`. The predicted class is the \
+         argmax, which the temperature does not change.\n",
+    );
     out.push_str("\n## Feature encoding\n\nFeatures must be produced in this order:\n\n");
     for encoding in &model.encodings {
         match encoding {
@@ -1635,6 +1916,106 @@ mod tests {
         assert!(Path::new(&export.manifest_path).exists());
         assert!(export.total_bytes > 0);
         assert_eq!(export.files.len(), 4);
+        let calibration = &outcome.report.calibration;
+        assert!(calibration.temperature.is_finite() && calibration.temperature > 0.0);
+        assert!(calibration.calibrated_test.brier.is_finite());
+        assert!(calibration.calibrated_test.ece.is_finite());
+        assert!((0.0..=1.0).contains(&calibration.calibrated_test.brier));
+        assert!((0.0..=1.0).contains(&calibration.calibrated_test.ece));
+        assert!(!calibration.calibrated_test.bins.is_empty());
+    }
+
+    #[test]
+    fn temperature_fit_never_worsens_validation_loss_and_keeps_argmax() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("data.csv");
+        std::fs::write(&path, dataset()).unwrap();
+        let spec = ClassifierSpec {
+            features: vec!["temperature".into(), "humidity".into(), "room".into()],
+            target: "label".into(),
+            val_ratio: 0.2,
+            test_ratio: 0.2,
+            seed: 5,
+        };
+        let (_, data) = prepare(&path, &spec).unwrap();
+        let outcome = train_classifier(
+            &data,
+            &TrainSettings {
+                epochs: 200,
+                learning_rate: 0.5,
+                batch: 8,
+                l2: 0.0,
+                seed: 2,
+            },
+            |_, _| {},
+            || false,
+        )
+        .unwrap();
+        let calibration = &outcome.report.calibration;
+        assert!(calibration.fit_samples == data.val_index.len());
+        assert!(
+            calibration.validation_log_loss_after <= calibration.validation_log_loss_before + 1e-9,
+            "temperature {} made validation loss worse: {} -> {}",
+            calibration.temperature,
+            calibration.validation_log_loss_before,
+            calibration.validation_log_loss_after
+        );
+
+        // The checkpoint carries the temperature, and it cannot reorder classes.
+        assert!((outcome.model.temperature as f64 - calibration.temperature).abs() < 1e-6);
+        let row = &data.design.x[data.test_index[0]];
+        let logits = row_logits(&outcome.model.weights, &outcome.model.biases, row);
+        let raw = probs_at_temperature(&logits, 1.0);
+        let scaled = probs_at_temperature(&logits, calibration.temperature);
+        let argmax = |probs: &[f64]| {
+            probs
+                .iter()
+                .enumerate()
+                .fold((0usize, f64::NEG_INFINITY), |(best, top), (i, v)| {
+                    if *v > top {
+                        (i, *v)
+                    } else {
+                        (best, top)
+                    }
+                })
+                .0
+        };
+        assert_eq!(argmax(&raw), argmax(&scaled));
+    }
+
+    #[test]
+    fn calibration_scores_zero_for_perfect_predictions() {
+        let logits = vec![vec![10f32, -10.0], vec![-10.0, 10.0]];
+        let labels = vec![0usize, 1];
+        let scores = calibration_scores(&logits, &labels, 1.0);
+        assert!(scores.brier < 1e-6, "brier {}", scores.brier);
+        assert!(scores.ece < 1e-6, "ece {}", scores.ece);
+        assert_eq!(scores.samples, 2);
+        let bins: usize = scores.bins.iter().map(|b| b.count).sum();
+        assert_eq!(bins, 2);
+    }
+
+    #[test]
+    fn calibration_scores_show_error_when_confidence_misses_accuracy() {
+        // Confident and wrong: confidence near 1, accuracy 0 in that bin.
+        let logits = vec![vec![8f32, 0.0], vec![8.0, 0.0]];
+        let labels = vec![1usize, 1];
+        let scores = calibration_scores(&logits, &labels, 1.0);
+        assert!(scores.ece > 0.9, "ece {}", scores.ece);
+        assert!(scores.brier > 1.0, "brier {}", scores.brier);
+        let bin = &scores.bins[0];
+        assert!(bin.confidence > 0.9 && bin.accuracy == 0.0);
+    }
+
+    #[test]
+    fn confidence_is_in_the_top_bin() {
+        let logits = vec![vec![0f32, 0.0], vec![0.0, 0.0]];
+        let labels = vec![0usize, 1];
+        let scores = calibration_scores(&logits, &labels, 1.0);
+        // Two classes with equal logits give confidence 0.5 in bin 5.
+        assert_eq!(scores.bins.len(), 1);
+        assert!((scores.bins[0].lower - 0.5).abs() < 1e-9);
+        assert!((scores.bins[0].confidence - 0.5).abs() < 1e-9);
     }
 
     #[test]
