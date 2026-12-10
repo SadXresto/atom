@@ -720,6 +720,32 @@ export interface ClassifierMetrics {
   note: string;
 }
 
+export interface CalibrationBin {
+  lower: number;
+  upper: number;
+  count: number;
+  confidence: number;
+  accuracy: number;
+}
+
+export interface CalibrationScores {
+  samples: number;
+  brier: number;
+  ece: number;
+  bins: CalibrationBin[];
+}
+
+export interface CalibrationReport {
+  method: string;
+  temperature: number;
+  fit_samples: number;
+  validation_log_loss_before: number;
+  validation_log_loss_after: number;
+  uncalibrated_test: CalibrationScores;
+  calibrated_test: CalibrationScores;
+  note: string;
+}
+
 export interface ClassifierReport {
   labels: string[];
   design_features: number;
@@ -731,6 +757,7 @@ export interface ClassifierReport {
   train: ClassifierMetrics;
   validation: ClassifierMetrics;
   test: ClassifierMetrics;
+  calibration?: CalibrationReport;
   curve: ClassifierEpoch[];
   notes: string[];
 }

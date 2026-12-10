@@ -641,6 +641,7 @@ function Report({ report }: { report: ClassifierReport }) {
   const [split, setSplit] = useState<"test" | "validation" | "train">("test");
   const metrics: ClassifierMetrics =
     split === "test" ? report.test : split === "validation" ? report.validation : report.train;
+  const calibration = report.calibration;
   return (
     <Panel
       title="Measured evaluation"
@@ -671,6 +672,43 @@ function Report({ report }: { report: ClassifierReport }) {
         <Mini label="Weighted F1" value={percent(metrics.weighted_f1 * 100, 2)} />
         <Mini label="Log loss" value={metrics.log_loss.toFixed(4)} />
       </div>
+
+      {calibration && (
+        <div className="mt-3 rounded-lg border border-line bg-black/20 p-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="label">Probability calibration · temperature fitted on validation</div>
+            <span className="mono-num text-[10.5px] text-muted">
+              T = {calibration.temperature.toFixed(3)}
+            </span>
+          </div>
+          <div className="mt-2 grid gap-2 sm:grid-cols-4">
+            <Mini
+              label="Test Brier · calibrated"
+              value={calibration.calibrated_test.brier.toFixed(4)}
+              tone="ok"
+            />
+            <Mini
+              label="Test ECE · calibrated"
+              value={percent(calibration.calibrated_test.ece * 100, 2)}
+              tone="ok"
+            />
+            <Mini
+              label="Test Brier · before"
+              value={calibration.uncalibrated_test.brier.toFixed(4)}
+            />
+            <Mini
+              label="Test ECE · before"
+              value={percent(calibration.uncalibrated_test.ece * 100, 2)}
+            />
+          </div>
+          <div className="mt-2 text-[10.5px] leading-relaxed text-muted">
+            Validation log loss {calibration.validation_log_loss_before.toFixed(4)} →{" "}
+            {calibration.validation_log_loss_after.toFixed(4)} on {number(calibration.fit_samples)}{" "}
+            rows · test scores on {number(calibration.calibrated_test.samples)} rows. The temperature
+            never changes the predicted class.
+          </div>
+        </div>
+      )}
 
       <div className="mt-4">
         <div className="label mb-2">Training curve · measured per epoch</div>

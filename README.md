@@ -11,7 +11,8 @@ they run, **permanently** compressing them into separate files, comparing
 original vs. compressed behaviour with measured numbers, and training/exporting
 tiny specialist models for microcontrollers with **ATOM Micro** — including a
 tabular classification workflow that trains on your own CSV and reports real
-accuracy, precision, recall, F1 and a confusion matrix.
+accuracy, precision, recall, F1, a confusion matrix, and Brier score and expected
+calibration error before and after probability calibration.
 
 Built in Rust (Tauri shell, axum API, llama.cpp backend) with a React +
 TypeScript + Tailwind interface.
@@ -184,6 +185,7 @@ steps.
 | Split | Grouped by identical row so an exact duplicate cannot appear in two splits; train/validation/test counts are reported |
 | Training | Multinomial logistic regression, mini-batch SGD with L2, seeded, cancellable, epoch-by-epoch training/validation loss |
 | Metrics | Accuracy, macro precision/recall/F1, weighted F1, log loss, per-class support/predicted/precision/recall/F1 and the full confusion matrix on the selected split |
+| Calibration | One softmax temperature fitted on the validation split by minimising log loss; test Brier score and expected calibration error (10 confidence bins) reported before and after |
 | Export | `classifier.json`, `model.h` (same weights as C arrays), `classifier.c` (self-test), `README.md`, `manifest.json` with SHA-256 of every file |
 
 The export is validated before success is reported: ATOM reloads the JSON
@@ -195,6 +197,13 @@ Measured in this VM on the synthetic fixture (600 rows, 5 features, 3 classes,
 80 epochs): **87.8 % test accuracy**, macro F1 87.8 %, weighted F1 88.0 %, log
 loss 0.388, 39 parameters, 1.2 KiB checkpoint. That is a smoke test of the
 pipeline, not a claim about any real dataset.
+
+The same run fitted a temperature of **1.334** on the 90 validation rows, which
+lowered validation log loss from 0.5131 to 0.4982. On the 90 test rows the
+calibrated scores did not improve: Brier score 0.2242 → 0.2421 and expected
+calibration error 10.87 % → 12.46 %. The fit minimises validation log loss only;
+it does not promise better test calibration on a small split. ATOM reports both
+sets of numbers instead of claiming a gain.
 
 ## Supported formats
 
@@ -340,7 +349,7 @@ docs/               architecture, verification and training notes
 ## Tests
 
 ```bash
-cargo test --workspace     # 102 tests: parser, security, quantize, scoring, engine jobs,
+cargo test --workspace     # 108 tests: parser, security, quantize, scoring, engine jobs,
                            # Micro training/export/quantization/classification, HTTP-layer
                            # API tests, plus stub-driven process/streaming integration tests
 cd frontend && bun run typecheck && bun run build
@@ -393,8 +402,8 @@ the build environment and what was not.
 
 ## Roadmap
 
-1. **0.2.x** — classifier probability calibration, per-feature importance, and a
-   dataset preview inside the column picker.
+1. **0.2.x** — per-feature importance and a dataset preview inside the column
+   picker.
 2. **0.3** — real llama.cpp verification on a machine that has it, with recorded
    conversion/inference fixtures checked into the test suite.
 3. **0.4** — on-device classifier deployment: generate a C runtime from the
@@ -423,8 +432,11 @@ the build environment and what was not.
 - **Classification is linear.** The built-in classifier is multinomial logistic
   regression; it is honest about its limits and will underfit strongly
   non-linear problems. It is not a gradient-boosted tree or a neural network.
-- **Probabilities are not calibrated.** Log loss and per-class precision/recall
-  are measured, but no calibration curve or reliability diagram is produced.
+- **Calibration is a single temperature fitted on the validation split.** It
+  corrects overall confidence, not per-class bias. On the synthetic fixture's
+  90-row test split the fitted temperature slightly raised Brier score and ECE,
+  so ATOM reports the uncalibrated and calibrated values side by side and does
+  not claim that calibration always helps.
 - **The classification smoke test used a synthetic fixture**, not a real user
   dataset. The exported C header was compiled and self-tested on the host; it has
   not been built for or run on a microcontroller.
