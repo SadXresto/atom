@@ -369,6 +369,9 @@ features, 3 classes), seed 1337, 80 epochs, batch 32, 90 validation rows.
 The test asserts that the column which decides the label outranks a column that
 cycles independently, and that the importance baseline equals the validation
 accuracy. On this fixture the random `room` column scores at zero, which is the
-result a column with no signal should give. The importance card in the
-Classification workspace is typechecked and built with the rest of the UI, but it
-was not reviewed in a browser for this change.
+result a column with no signal should give.
+
+The importance card was rendered in the cloud browser at 1440 px against the live
+API: five bars with values 34.4 %, 29.8 %, 24.9 %, 18.0 % and −1.1 %, plus the
+explanatory note. This was checked after the merge of that change, so the first
+verification pass above did not include a visual review.
