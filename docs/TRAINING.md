@@ -156,6 +156,10 @@ crates and the job system.
 - Transformer catalogue entries are listed but disabled unless a PyTorch
   toolchain is present; ATOM never simulates a transformer run.
 - The classifier is linear. It underfits strongly non-linear problems.
+- Feature importance is a permutation test on the validation split, not a
+  coefficient ranking: correlated columns share their importance, and a column
+  the model ignores can still matter to the label. It describes what this model
+  used, not what causes the label.
 - Probabilities are calibrated with one softmax temperature fitted on the
   validation split. The report shows test Brier score and expected calibration
   error before and after calibration. This corrects overall confidence, not

@@ -11,8 +11,9 @@ they run, **permanently** compressing them into separate files, comparing
 original vs. compressed behaviour with measured numbers, and training/exporting
 tiny specialist models for microcontrollers with **ATOM Micro** — including a
 tabular classification workflow that trains on your own CSV and reports real
-accuracy, precision, recall, F1, a confusion matrix, and Brier score and expected
-calibration error before and after probability calibration.
+accuracy, precision, recall, F1, a confusion matrix, per-feature importance,
+and Brier score and expected calibration error before and after probability
+calibration.
 
 Built in Rust (Tauri shell, axum API, llama.cpp backend) with a React +
 TypeScript + Tailwind interface.
@@ -186,6 +187,7 @@ steps.
 | Training | Multinomial logistic regression, mini-batch SGD with L2, seeded, cancellable, epoch-by-epoch training/validation loss |
 | Metrics | Accuracy, macro precision/recall/F1, weighted F1, log loss, per-class support/predicted/precision/recall/F1 and the full confusion matrix on the selected split |
 | Calibration | One softmax temperature fitted on the validation split by minimising log loss; test Brier score and expected calibration error (10 confidence bins) reported before and after |
+| Feature importance | Permutation test on the validation split: each column is shuffled across the validation rows and the trained weights re-scored, giving an accuracy drop and a log-loss increase per column |
 | Export | `classifier.json`, `model.h` (same weights as C arrays), `classifier.c` (self-test), `README.md`, `manifest.json` with SHA-256 of every file |
 
 The export is validated before success is reported: ATOM reloads the JSON
@@ -204,6 +206,13 @@ calibrated scores did not improve: Brier score 0.2242 → 0.2421 and expected
 calibration error 10.87 % → 12.46 %. The fit minimises validation log loss only;
 it does not promise better test calibration on a small split. ATOM reports both
 sets of numbers instead of claiming a gain.
+
+The same run measured per-column importance on the 90 validation rows (five
+shuffles per column). Shuffling `humidity_pct` lowered validation accuracy from
+85.6 % to 51.1 %; `mode` 55.8 %, `temperature_c` 60.7 %, `wind_kmh` 67.6 %. The
+random `room` column left accuracy unchanged (86.7 %), which is what a column
+with no signal should look like. These are properties of this synthetic fixture
+and this model, not of any real dataset.
 
 ## Supported formats
 
@@ -349,7 +358,7 @@ docs/               architecture, verification and training notes
 ## Tests
 
 ```bash
-cargo test --workspace     # 108 tests: parser, security, quantize, scoring, engine jobs,
+cargo test --workspace     # 109 tests: parser, security, quantize, scoring, engine jobs,
                            # Micro training/export/quantization/classification, HTTP-layer
                            # API tests, plus stub-driven process/streaming integration tests
 cd frontend && bun run typecheck && bun run build
@@ -372,8 +381,9 @@ The classifier suite covers CSV quoting/newlines, type and missing-value
 profiling, the single split-assignment invariant (membership and the
 train/validation/test index vectors are one structure, and duplicate rows never
 cross splits), training on separable data, metric/confusion consistency,
-cancellation, and the export round-trip (reloaded checkpoint re-scores to the
-same accuracy).
+cancellation, permutation feature importance (a signal column outranks a noise
+column), and the export round-trip (reloaded checkpoint re-scores to the same
+accuracy).
 
 `crates/atom-teststubs` holds two dev-only executables that impersonate
 `llama-quantize` and `llama-server`. The integration tests spawn them as real
@@ -402,8 +412,8 @@ the build environment and what was not.
 
 ## Roadmap
 
-1. **0.2.x** — per-feature importance and a dataset preview inside the column
-   picker.
+1. **0.2.x** — a dataset preview inside the column picker and class weights for
+   imbalanced splits.
 2. **0.3** — real llama.cpp verification on a machine that has it, with recorded
    conversion/inference fixtures checked into the test suite.
 3. **0.4** — on-device classifier deployment: generate a C runtime from the
@@ -437,6 +447,10 @@ the build environment and what was not.
   90-row test split the fitted temperature slightly raised Brier score and ECE,
   so ATOM reports the uncalibrated and calibrated values side by side and does
   not claim that calibration always helps.
+- **Feature importance uses a permutation test on the validation split.** It
+  shows what the trained model used on those rows, so correlated columns split
+  their importance and the result is not a causal claim. A small validation
+  split makes the numbers noisy.
 - **The classification smoke test used a synthetic fixture**, not a real user
   dataset. The exported C header was compiled and self-tested on the host; it has
   not been built for or run on a microcontroller.

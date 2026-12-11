@@ -563,6 +563,27 @@ pub struct CalibrationReport {
     pub note: String,
 }
 
+/// How much one input column matters to the trained classifier. Measured by
+/// shuffling that column's values across the validation rows and re-scoring the
+/// trained weights. A positive drop means the model used the column; a value
+/// near zero means the column carried no measurable signal on this split.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct FeatureImportance {
+    pub column: String,
+    /// `numeric` or `categorical`. A categorical column is shuffled as its whole
+    /// one-hot block so the categories stay mutually exclusive.
+    pub kind: String,
+    pub width: usize,
+    pub baseline_accuracy: f64,
+    pub permuted_accuracy: f64,
+    pub accuracy_drop: f64,
+    pub baseline_log_loss: f64,
+    pub permuted_log_loss: f64,
+    pub log_loss_increase: f64,
+    /// Permutation passes averaged for this column.
+    pub repeats: usize,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ClassifierReport {
     pub labels: Vec<String>,
@@ -578,6 +599,10 @@ pub struct ClassifierReport {
     /// Missing on reports written before calibration existed.
     #[serde(default)]
     pub calibration: CalibrationReport,
+    /// Sorted by `log_loss_increase`, largest first. Missing on reports written
+    /// before feature importance existed.
+    #[serde(default)]
+    pub feature_importance: Vec<FeatureImportance>,
     pub curve: Vec<EpochPoint>,
     pub notes: Vec<String>,
 }
@@ -1181,6 +1206,115 @@ pub fn calibration_scores(
     }
 }
 
+const IMPORTANCE_REPEATS: usize = 5;
+
+fn score_logits(logits: &[Vec<f32>], labels: &[usize]) -> (f64, f64) {
+    if logits.is_empty() || logits.len() != labels.len() {
+        return (0.0, 0.0);
+    }
+    let mut correct = 0usize;
+    let mut nll = 0f64;
+    for (row, actual) in logits.iter().zip(labels) {
+        let probs = softmax(row);
+        nll += -(probs.get(*actual).copied().unwrap_or(0.0).max(1e-12) as f64).ln();
+        let best = probs
+            .iter()
+            .enumerate()
+            .fold((0usize, f32::NEG_INFINITY), |(best, top), (class, p)| {
+                if *p > top {
+                    (class, *p)
+                } else {
+                    (best, top)
+                }
+            })
+            .0;
+        if best == *actual {
+            correct += 1;
+        }
+    }
+    (
+        correct as f64 / logits.len() as f64,
+        nll / logits.len() as f64,
+    )
+}
+
+/// Permutation feature importance on the validation split.
+///
+/// For each input column the values are shuffled across the validation rows and
+/// the trained weights are re-scored. The drop in accuracy and the increase in
+/// log loss are averages over a fixed number of shuffles, so the numbers are
+/// deterministic for one model and split. This measures what the trained model
+/// uses, not what causes the label.
+pub fn permutation_importance(
+    w: &[Vec<f32>],
+    b: &[f32],
+    design: &Design,
+    index: &[usize],
+    seed: u64,
+) -> Vec<FeatureImportance> {
+    let mut results = Vec::new();
+    if index.is_empty() || design.encodings.is_empty() {
+        return results;
+    }
+    let rows: Vec<&[f32]> = index.iter().map(|i| design.x[*i].as_slice()).collect();
+    let labels: Vec<usize> = index.iter().map(|i| design.y[*i]).collect();
+    let baseline_logits: Vec<Vec<f32>> = rows.iter().map(|row| row_logits(w, b, row)).collect();
+    let (baseline_accuracy, baseline_log_loss) = score_logits(&baseline_logits, &labels);
+    let mut rng = Rng::new(seed ^ 0x9e37_79b9_7f4a_7c15);
+    let mut offset = 0usize;
+    for encoding in &design.encodings {
+        let width = encoding.width();
+        let mut accuracy_sum = 0f64;
+        let mut log_loss_sum = 0f64;
+        for _ in 0..IMPORTANCE_REPEATS {
+            let mut order: Vec<usize> = (0..rows.len()).collect();
+            rng.shuffle(&mut order);
+            let mut permuted_logits = Vec::with_capacity(rows.len());
+            for (position, donor_index) in order.iter().enumerate() {
+                let mut row = rows[position].to_vec();
+                let donor = rows[*donor_index];
+                for k in 0..width {
+                    if let (Some(value), Some(slot)) =
+                        (donor.get(offset + k), row.get_mut(offset + k))
+                    {
+                        *slot = *value;
+                    }
+                }
+                permuted_logits.push(row_logits(w, b, &row));
+            }
+            let (accuracy, log_loss) = score_logits(&permuted_logits, &labels);
+            accuracy_sum += accuracy;
+            log_loss_sum += log_loss;
+        }
+        let passes = IMPORTANCE_REPEATS as f64;
+        let permuted_accuracy = accuracy_sum / passes;
+        let permuted_log_loss = log_loss_sum / passes;
+        results.push(FeatureImportance {
+            column: encoding.column().to_string(),
+            kind: match encoding {
+                FeatureEncoding::Numeric { .. } => "numeric",
+                FeatureEncoding::Categorical { .. } => "categorical",
+            }
+            .into(),
+            width,
+            baseline_accuracy,
+            permuted_accuracy,
+            accuracy_drop: baseline_accuracy - permuted_accuracy,
+            baseline_log_loss,
+            permuted_log_loss,
+            log_loss_increase: permuted_log_loss - baseline_log_loss,
+            repeats: IMPORTANCE_REPEATS,
+        });
+        offset += width;
+    }
+    results.sort_by(|a, b| {
+        b.log_loss_increase
+            .partial_cmp(&a.log_loss_increase)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    results
+}
+
 fn softmax(logits: &[f32]) -> Vec<f32> {
     let max = logits.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
     let mut out: Vec<f32> = logits.iter().map(|v| (v - max).exp()).collect();
@@ -1345,6 +1479,13 @@ pub fn train_classifier(
     let train = evaluate_weights(&model.weights, &model.biases, design, &data.train_index);
     let validation = evaluate_weights(&model.weights, &model.biases, design, &data.val_index);
     let test = evaluate_weights(&model.weights, &model.biases, design, &data.test_index);
+    let feature_importance = permutation_importance(
+        &model.weights,
+        &model.biases,
+        design,
+        &data.val_index,
+        settings.seed,
+    );
     let parameters = (model.weights.len() * features + model.biases.len()) as u64;
     let notes = vec![
         "Accuracy, precision, recall and F1 are computed from predictions on rows this \
@@ -1358,6 +1499,10 @@ pub fn train_classifier(
             .to_string(),
         "Probabilities are calibrated with one temperature fitted on the validation split; \
          Brier score and ECE on the test split are reported before and after calibration."
+            .to_string(),
+        "Feature importance is a permutation test on the validation split: each column's values \
+         are shuffled across rows and the trained weights are re-scored. It shows what this \
+         model uses, not what causes the label."
             .to_string(),
     ];
     let report = ClassifierReport {
@@ -1378,6 +1523,7 @@ pub fn train_classifier(
         validation,
         test,
         calibration,
+        feature_importance,
         curve,
         notes,
     };
@@ -1582,6 +1728,7 @@ pub fn export_classifier(
             "brier_uncalibrated": report.calibration.uncalibrated_test.brier,
             "ece_uncalibrated": report.calibration.uncalibrated_test.ece,
         },
+        "feature_importance": report.feature_importance,
         "files": files,
         "compile_check": compile_check,
         "note": "Predict with classifier.c or the JSON weights. Features must be encoded with the \
@@ -1782,6 +1929,13 @@ fn render_readme(model: &ClassifierModel, report: &ClassifierReport) -> String {
         "\nProbabilities are `softmax(logits / temperature)`. The predicted class is the \
          argmax, which the temperature does not change.\n",
     );
+    out.push_str("\n## Feature importance (validation split)\n\nPermutation test: each column's values were shuffled across the validation rows and the trained weights were re-scored. Larger drops mean the model relied on the column more.\n\n");
+    for feature in &report.feature_importance {
+        out.push_str(&format!(
+            "* `{}` ({}): accuracy change {:+.4}, log loss change {:+.4}\n",
+            feature.column, feature.kind, feature.accuracy_drop, feature.log_loss_increase
+        ));
+    }
     out.push_str("\n## Feature encoding\n\nFeatures must be produced in this order:\n\n");
     for encoding in &model.encodings {
         match encoding {
@@ -1923,6 +2077,76 @@ mod tests {
         assert!((0.0..=1.0).contains(&calibration.calibrated_test.brier));
         assert!((0.0..=1.0).contains(&calibration.calibrated_test.ece));
         assert!(!calibration.calibrated_test.bins.is_empty());
+
+        // Feature importance covers every encoded column, and it is measured on
+        // the validation split, not on the test rows.
+        let importance = &outcome.report.feature_importance;
+        assert_eq!(importance.len(), data.design.encodings.len());
+        assert_eq!(importance[0].repeats, IMPORTANCE_REPEATS);
+        assert!(
+            (importance[0].baseline_accuracy - outcome.report.validation.accuracy).abs() < 1e-12
+        );
+        for feature in importance {
+            assert!(feature.accuracy_drop.is_finite());
+            assert!(feature.log_loss_increase.is_finite());
+            assert_eq!(
+                feature.width,
+                data.design
+                    .encodings
+                    .iter()
+                    .find(|e| e.column() == feature.column)
+                    .map(|e| e.width())
+                    .unwrap()
+            );
+        }
+        // Sorted so the most used column is first.
+        assert!(importance
+            .windows(2)
+            .all(|w| w[0].log_loss_increase >= w[1].log_loss_increase));
+    }
+
+    #[test]
+    fn permutation_importance_ranks_the_signal_column_above_noise() {
+        // `humidity` decides the label; `temperature` cycles independently.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("data.csv");
+        std::fs::write(&path, dataset()).unwrap();
+        let spec = ClassifierSpec {
+            features: vec!["temperature".into(), "humidity".into()],
+            target: "label".into(),
+            val_ratio: 0.2,
+            test_ratio: 0.2,
+            seed: 7,
+        };
+        let (_, data) = prepare(&path, &spec).unwrap();
+        let outcome = train_classifier(
+            &data,
+            &TrainSettings {
+                epochs: 200,
+                learning_rate: 0.5,
+                batch: 16,
+                l2: 0.0,
+                seed: 3,
+            },
+            |_, _| {},
+            || false,
+        )
+        .unwrap();
+        let importance = &outcome.report.feature_importance;
+        assert_eq!(importance[0].column, "humidity");
+        let humidity = &importance[0];
+        let temperature = importance
+            .iter()
+            .find(|f| f.column == "temperature")
+            .unwrap();
+        assert!(
+            humidity.log_loss_increase > temperature.log_loss_increase,
+            "humidity {} vs temperature {}",
+            humidity.log_loss_increase,
+            temperature.log_loss_increase
+        );
+        assert!(humidity.log_loss_increase > 0.0);
+        assert!(humidity.permuted_accuracy < humidity.baseline_accuracy);
     }
 
     #[test]

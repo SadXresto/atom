@@ -8,7 +8,7 @@ proven here; this file separates what was run from what was not.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Full workspace tests | `cargo test --workspace` | **108 passed, 0 failed** |
+| Full workspace tests | `cargo test --workspace` | **109 passed, 0 failed** |
 | GGUF parser (hooks, arrays, bounds, KV estimate) | `cargo test -p atom-models` | 12 passed |
 | Path allowlist / traversal / checksum | `cargo test -p atom-security` | 4 passed |
 | Quantize planning, argv, progress parsing, validation | `cargo test -p atom-compression` | 11 passed |
@@ -343,3 +343,32 @@ log loss, the temperature is finite and positive, scores are finite and inside
 
 The calibration card in the Classification workspace is typechecked and built
 with the rest of the UI, but it was not reviewed in a browser for this change.
+
+## Classifier feature importance
+
+Environment unchanged: Linux cloud VM, no llama.cpp, no GPU. Same flow and
+fixture as above (`scripts/make_classification_fixture.py`, 600 rows, 5
+features, 3 classes), seed 1337, 80 epochs, batch 32, 90 validation rows.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Workspace tests | `cargo test --workspace` | **109 passed, 0 failed** |
+| Micro crate tests | `cargo test -p atom-micro` | **43 passed, 0 failed** (1 new importance test) |
+| Formatting | `cargo fmt --all -- --check` | clean |
+| Clippy | `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| Frontend typecheck | `./node_modules/.bin/tsc --noEmit` | clean |
+| Frontend build | `bun run build` | clean |
+| Importance | live `POST …/classification/train` | baseline validation accuracy 0.8556, log loss 0.5131 |
+| `humidity_pct` | 5 shuffles | accuracy 0.5111 (drop 0.3444), log loss 1.5403 (+1.0272) |
+| `mode` | 5 shuffles | accuracy 0.5578 (drop 0.2978), log loss 1.3337 (+0.8206) |
+| `temperature_c` | 5 shuffles | accuracy 0.6067 (drop 0.2489), log loss 1.1821 (+0.6689) |
+| `wind_kmh` | 5 shuffles | accuracy 0.6756 (drop 0.1800), log loss 0.9681 (+0.4550) |
+| `room` | 5 shuffles | accuracy 0.8667 (drop −0.0111), log loss 0.4825 (−0.0306) |
+| Export | live `POST …/classification/export` | `manifest.json` carries `feature_importance`; the generated README lists every column; the JSON was reloaded and re-scored at 0.8778, and `cc` ran the self-test (`predicted=heating actual=heating`) |
+
+The test asserts that the column which decides the label outranks a column that
+cycles independently, and that the importance baseline equals the validation
+accuracy. On this fixture the random `room` column scores at zero, which is the
+result a column with no signal should give. The importance card in the
+Classification workspace is typechecked and built with the rest of the UI, but it
+was not reviewed in a browser for this change.

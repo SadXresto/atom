@@ -642,6 +642,8 @@ function Report({ report }: { report: ClassifierReport }) {
   const metrics: ClassifierMetrics =
     split === "test" ? report.test : split === "validation" ? report.validation : report.train;
   const calibration = report.calibration;
+  const importance = report.feature_importance ?? [];
+  const maxDrop = Math.max(0.0001, ...importance.map((feature) => Math.abs(feature.accuracy_drop)));
   return (
     <Panel
       title="Measured evaluation"
@@ -706,6 +708,45 @@ function Report({ report }: { report: ClassifierReport }) {
             {calibration.validation_log_loss_after.toFixed(4)} on {number(calibration.fit_samples)}{" "}
             rows · test scores on {number(calibration.calibrated_test.samples)} rows. The temperature
             never changes the predicted class.
+          </div>
+        </div>
+      )}
+
+      {importance.length > 0 && (
+        <div className="mt-3 rounded-lg border border-line bg-black/20 p-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="label">Feature importance · permutation on validation</div>
+            <span className="mono-num text-[10.5px] text-muted">
+              {importance.length} columns · {importance[0].repeats} shuffles each
+            </span>
+          </div>
+          <div className="mt-2 mb-1 grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_5.5rem] gap-2 text-[9.5px] uppercase tracking-wide text-muted">
+            <div>Column</div>
+            <div>Accuracy drop</div>
+            <div className="text-right">Drop</div>
+          </div>
+          <div className="space-y-1.5">
+            {importance.map((feature) => (
+              <div key={feature.column} className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_5.5rem] items-center gap-2">
+                <div className="truncate font-mono text-[10.5px] text-ink-dim" title={`${feature.column} (${feature.kind})`}>
+                  {feature.column}
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-line/60">
+                  <div
+                    className={cx("h-full rounded-full", feature.accuracy_drop > 0 ? "bg-accent" : "bg-warn")}
+                    style={{ width: `${Math.min(100, (Math.abs(feature.accuracy_drop) / maxDrop) * 100)}%` }}
+                  />
+                </div>
+                <div className="mono-num text-right text-[10.5px] text-muted">
+                  {percent(feature.accuracy_drop * 100, 1)}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-2 text-[10.5px] leading-relaxed text-muted">
+            Each column's values were shuffled across the {number(report.validation.samples)} validation rows and
+            the trained weights re-scored. A longer bar means the model relied on that
+            column more. Correlated columns split their importance, and this is not a causal claim.
           </div>
         </div>
       )}
