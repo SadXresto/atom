@@ -5,6 +5,7 @@ import {
   BarChart3,
   Boxes,
   CheckCircle2,
+  Copy,
   Download,
   FileSpreadsheet,
   Gauge,
@@ -42,11 +43,25 @@ import {
   toast,
 } from "../components/ui";
 
-const SAMPLE_CSV = `temperature,humidity,pressure,label
-21.4,58,1009,comfortable
-27.8,71,1004,warm
-16.2,44,1014,cool
-...`;
+const SAMPLE_CSV = `temperature_c,humidity_pct,wind_kmh,mode,room,hvac_action
+18.2,42,6,auto,office,heating
+19.5,45,8,auto,living_room,heating
+17.1,40,3,eco,bedroom,heating
+20.4,50,10,auto,office,heating
+24.8,58,12,auto,kitchen,cooling
+26.3,62,9,auto,living_room,cooling
+27.9,65,14,boost,bedroom,cooling
+25.1,60,11,auto,office,cooling
+22.0,52,18,vent,kitchen,ventilation
+21.6,55,22,vent,office,ventilation
+23.4,57,19,auto,living_room,ventilation
+22.8,n/a,24,vent,bedroom,ventilation
+19.9,47,5,eco,office,heating
+26.7,63,16,boost,living_room,cooling
+21.2,51,21,vent,kitchen,ventilation
+23.9,56,13,auto,office,cooling
+17.6,41,4,eco,bedroom,heating
+22.5,54,20,vent,living_room,ventilation`;
 
 export default function ClassifierStudio() {
   const { id } = useParams<{ id: string }>();
@@ -296,8 +311,25 @@ export default function ClassifierStudio() {
               </div>
             ) : (
               <div className="mt-3 rounded-lg border border-line bg-black/20 px-3 py-2 text-[11px] leading-relaxed text-muted">
-                Expected shape:
-                <pre className="mt-1 overflow-x-auto font-mono text-[10.5px] text-ink-dim">{SAMPLE_CSV}</pre>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    Starter template · 18 rows, 5 features, 3 classes. A blank or <code>n/a</code> cell is
+                    counted as a missing value.
+                  </span>
+                  <Button
+                    size="sm"
+                    icon={<Copy size={12} />}
+                    onClick={() => {
+                      void navigator.clipboard
+                        .writeText(SAMPLE_CSV)
+                        .then(() => toast("Template copied as CSV", "ok"))
+                        .catch(() => toast("Clipboard access was denied", "error"));
+                    }}
+                  >
+                    Copy template
+                  </Button>
+                </div>
+                <pre className="mt-2 max-h-[180px] overflow-auto font-mono text-[10.5px] text-ink-dim">{SAMPLE_CSV}</pre>
               </div>
             )}
           </Panel>
