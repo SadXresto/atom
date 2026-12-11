@@ -96,7 +96,10 @@ Nothing else exists that could claim progress, so nothing else does.
    recall and F1 plus the confusion matrix. One softmax temperature is fitted on
    the validation split by minimising log loss; Brier score and expected
    calibration error are then measured on the test split before and after that
-   temperature is applied. The predicted class never changes.
+   temperature is applied. The predicted class never changes. Per-column
+   permutation importance is measured on the validation split: each column's
+   values are shuffled across the validation rows (a categorical column as its
+   whole one-hot block) and the trained weights are re-scored.
 5. `POST …/classification/export` writes the JSON checkpoint, a C header, a
    self-test, a README and a SHA-256 manifest. The JSON is reloaded and re-scored
    before the export is reported; a host `cc` compiles and runs the self-test when

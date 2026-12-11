@@ -746,6 +746,19 @@ export interface CalibrationReport {
   note: string;
 }
 
+export interface FeatureImportance {
+  column: string;
+  kind: string;
+  width: number;
+  baseline_accuracy: number;
+  permuted_accuracy: number;
+  accuracy_drop: number;
+  baseline_log_loss: number;
+  permuted_log_loss: number;
+  log_loss_increase: number;
+  repeats: number;
+}
+
 export interface ClassifierReport {
   labels: string[];
   design_features: number;
@@ -758,6 +771,7 @@ export interface ClassifierReport {
   validation: ClassifierMetrics;
   test: ClassifierMetrics;
   calibration?: CalibrationReport;
+  feature_importance?: FeatureImportance[];
   curve: ClassifierEpoch[];
   notes: string[];
 }
