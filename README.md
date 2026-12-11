@@ -180,7 +180,7 @@ steps.
 
 | Stage | What is real |
 | --- | --- |
-| CSV import | UTF-8 with a header row, RFC 4180 quoting, 20 MiB / 50 000 row limits; a normalized copy is stored in the project and the source is untouched |
+| CSV import | UTF-8 with a header row, RFC 4180 quoting, 20 MiB / 50 000 row limits; a normalized copy is stored in the project and the source is untouched; the workspace shows an 18-row starter template you can copy |
 | Column profile | Type inferred per column (numeric/categorical), missing and unparsable counts, unique values, examples — all from the parsed rows |
 | Roles | Target label plus any number of input features (≤ 48 columns, ≤ 256 design features after one-hot encoding) |
 | Split | Grouped by identical row so an exact duplicate cannot appear in two splits; train/validation/test counts are reported |
